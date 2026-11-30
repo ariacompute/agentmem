@@ -651,6 +651,7 @@ All detailed docs live under [`docs/`](./docs) and are written in Chinese:
 | Document | What it covers |
 |---|---|
 | [Architecture](./docs/architecture.md) | Layering rules, ports and adapters, the no-upward-import contract |
+| [HTTP API](./docs/api.md) | Endpoint contract: 23 method+path pairs, permission matrix, error model, samples, change rules |
 | [Security](./docs/security.md) | Identity, ACL, egress allowlist, error redaction, production fail-closed |
 | [Storage](./docs/storage.md) | OKF+Git bodies vs PostgreSQL metadata, hashes, conflict surfacing |
 | [OKF conformance](./docs/okf-conformance.md) | The permissive OKF v0.2 subset: only `type` is required |

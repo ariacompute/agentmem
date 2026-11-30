@@ -646,6 +646,7 @@ make e2e E2E_ARGS='--no-gates'         # 跳过 go vet / go test / go build / ma
 | 文档 | 覆盖内容 |
 |---|---|
 | [架构](./docs/architecture.md) | 分层规则、端口与适配器、禁止上向依赖的契约 |
+| [HTTP API](./docs/api.md) | 端点契约：23 条方法+路径、权限矩阵、错误模型、请求/响应样例与兼容规则 |
 | [安全](./docs/security.md) | 身份、ACL、出向白名单、错误脱敏、production 失败关闭 |
 | [存储](./docs/storage.md) | OKF+Git 正文与 PostgreSQL 元数据的分工、哈希、冲突显式化 |
 | [OKF 兼容性](./docs/okf-conformance.md) | 宽松的 OKF v0.2 子集：只有 `type` 必填 |
