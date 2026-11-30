@@ -69,6 +69,10 @@ go run ./scripts/coverage -profile coverage.out -exclude exceptions.txt
 - 新增用例必须断言**行为**：状态码、固定错误文案、错误码、不落盘、不泄露、
   `mock.ExpectationsWereMet()`。只调用函数凑覆盖率的用例不接受。
 - MCP 与 HTTP 的错误路径优先断言「固定分类文案」，因为对外契约就是那几句话。
+- 脱敏约束由源码守卫测试强制：`internal/router` 的 `TestRawErrorTextStaysOutOfRouterSources`
+  用 AST 扫描非测试源码，禁止 `.Error()` 直接拼进对外字符串（对外只允许 `redactError`
+  的固定分类）；同文件的正控用例证明守卫本身能命中泄漏片段。该守卫只覆盖
+  `internal/router` 的字面 `.Error()`，不覆盖 `fmt.Sprint(err)` 等隐式格式化。
 - 并发与超时用例不依赖固定 `sleep`：用通道、注册状态轮询或可缩短的间隔变量。
 
 ## 5. 接缝与死代码

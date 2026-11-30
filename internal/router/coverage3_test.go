@@ -18,6 +18,14 @@ func (errDecisioner) Decide(context.Context, DecisionTask) (RouteDecision, error
 	return RouteDecision{}, errors.New("boom")
 }
 
+// leakyDecisioner fails with the transport text a real System One client
+// produces, so the test can prove the endpoint never reaches the caller.
+type leakyDecisioner struct{}
+
+func (leakyDecisioner) Decide(context.Context, DecisionTask) (RouteDecision, error) {
+	return RouteDecision{}, errors.New(`systemone: request: Post "http://127.0.0.1:19999/v1/systemone": dial tcp 127.0.0.1:19999: connect: connection refused`)
+}
+
 func TestSystemOneConfigDefaults(t *testing.T) {
 	s := NewSystemOneDecisioner(SystemOneConfig{})
 	if s.cfg.TimeoutMS != DefaultTimeoutMS || s.cfg.CacheCapacity != DefaultCacheCapacity ||
@@ -237,7 +245,7 @@ func TestWriteRouterAuthorizationAndUnsupportedProjection(t *testing.T) {
 }
 
 func TestCompositeFallbackError(t *testing.T) {
-	c := NewComposite(NewRuleEngine(), errDecisioner{})
+	c := NewComposite(NewRuleEngine(), leakyDecisioner{})
 	d, err := c.Decide(context.Background(), DecisionTask{
 		Kind: "write", Text: "general note", Features: Features{ByteSize: 100},
 		Eligible: []string{"okf", "memory"},
@@ -247,5 +255,13 @@ func TestCompositeFallbackError(t *testing.T) {
 	}
 	if !strings.HasPrefix(d.Reason, "fail-closed") {
 		t.Fatalf("fallback error must fail closed: %+v", d)
+	}
+	if want := "fail-closed: fallback error: systemone failed"; d.Reason != want {
+		t.Fatalf("fallback reason = %q, want the fixed class %q", d.Reason, want)
+	}
+	for _, leak := range []string{"127.0.0.1", "http://", "v1/systemone", "connection refused"} {
+		if strings.Contains(d.Reason, leak) {
+			t.Fatalf("fallback reason leaked %q: %q", leak, d.Reason)
+		}
 	}
 }

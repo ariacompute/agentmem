@@ -195,6 +195,18 @@
 - [x] 文档同步：三份发布说明（英 / 中 / emoji）的「离线可测性」段落统一为「每包 100% + 接缝注入，root 与非 root 一致」；`docs/e2e.md` 的 `--no-gates` 口径与计数（225 / `--no-gates` 219 行 = `PASS=218` + `SKIP G00`）更新；`docs/testing.md`、中英 README 与 `ci.yml` 注释同步；`task.md` 验收块与 `AGENTS.md` 命令速查补 `make cover`。
 - [x] 验收：`go test ./...`、`go vet ./...`、`go build ./...`、`make cover`（全包 100%）、`make e2e`（225 条）与 `make e2e E2E_ARGS='--no-gates'`（219 行）全绿。
 
+## 阶段 21 · v6 评估闭环（F1–F4）
+
+目标：收敛 `agentmem-completeness-assessment.md` 第 7 节的三条建议——唯一 P2 对外行为缺陷、三处文档漂移，以及一条静态防回归约束。
+
+- [x] F1 错误脱敏：`internal/router/decisioner.go` 的 System One 兜底失败改用 `redactError`，`RouteDecision.Reason` 固定为 `fail-closed: fallback error: systemone failed`；客户端与 `/v1/decisions` 审计不再出现端点 URL 与传输错误原文。
+- [x] F1 防回归：`internal/router` 新增 AST 静态守卫 `TestRawErrorTextStaysOutOfRouterSources`（含正控），禁止非测试源码用 `.Error()` 拼对外字符串；e2e 新增 `fallback` 档位与 `H83`，同时断言查询响应与决策审计不含 `127.0.0.1` / `v1/systemone`。
+- [x] F2：`docs/api.md` §5.1 的 `compute_runtimes` 示例改为实际五 runtime 名单，语义改为「固定名单 + 未配置 sidecar 仍 fail-closed」。
+- [x] F3：控制台关闭 + 鉴权开启的 `401 → 404` 顺序同步到 `AGENTS.md`、`requirements.md`、`docs/api.md`、`docs/security.md`、中英 README、三份发布说明与 `.env.example`；`handlers` 新增 `TestConsoleOffKeepsTheDocumentedAuthOrder` 锁定两条路径；`docs/security.md` 与 `.env.example` 过期的「9 条路由」改为 23。
+- [x] F4：英文发布说明的「五权限 / 九路由」改为「七权限 / 23 路由」；三份发布说明的接口条补 `docs/api.md`。
+- [x] 文档：`docs/e2e.md` 用例矩阵、档位数与计数更新为 226 / `--no-gates` 220 行；`docs/testing.md` 登记静态守卫的覆盖边界。
+- [x] 验收：`go vet ./...`、`go test ./...`、`make cover`（全包 100%，7684/7684）、`make validate`、`make e2e`（`PASS=226 FAIL=0 SKIP=0`）与 `make e2e E2E_ARGS='--no-gates'`（`PASS=219 SKIP=1 TOTAL=220`）全绿。
+
 ## 验收
 
 ```bash

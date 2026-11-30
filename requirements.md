@@ -63,7 +63,7 @@
 ## 8. Web 控制台
 
 - 零运行时依赖的原生 ES module 单页（HTML + JS + 独立 `web/src/style.css`），不引入框架、路由、CDN 或外部资源；Vite 6 仅作打包与开发代理，产物直接输出到 `internal/webui/dist`，由 `//go:embed all:dist` 编入二进制。`serve` 在**同一 listener** 上应答 `GET /`（含 `/index.html`）与 `/assets/*`，首页 `no-cache`、带内容哈希的资产 `immutable`；该产物目录已入库，因此 `go build` / `go test ./...` 无需 Bun 与网络，产物仍可由任意静态服务器直接托管。
-- 控制台开关 `AGENTMEM_CONSOLE_ENABLED`（默认 `true`）：关闭后不装配控制台，`GET /`、`/assets/*` 与未知静态路径统一返回 JSON `404`，服务退化为纯 API 部署；既有 23 条 API 路由、鉴权顺序与错误体不变，关闭无需重新编译二进制。
+- 控制台开关 `AGENTMEM_CONSOLE_ENABLED`（默认 `true`）：关闭后不装配控制台，`GET /`、`/assets/*` 与未知静态路径统一返回 JSON `404`（鉴权开启时，未带令牌的请求仍按中间件顺序先得到 `401`，通过鉴权后才落到 `404`），服务退化为纯 API 部署；既有 23 条 API 路由、鉴权顺序与错误体不变，关闭无需重新编译二进制。
 - 交互式 try-it 工作台：文档视图的每个端点可展开为请求面板，查询参数与 JSON 正文可编辑，`Ctrl/Cmd+Enter` 发送同源真实请求，返回状态码、耗时、响应头与美化正文，写入类请求需二次确认。令牌只存 `sessionStorage`，只经 `Authorization` 头传输，不进 URL、草稿、日志或 `localStorage`；响应一律以 `textContent` + `createElement` 渲染，`web/src/` 不含 `innerHTML` / `outerHTML` / `insertAdjacentHTML` / `document.write`。
 - 三个视图：状态（`/healthz` 健康字段 + `/v1/decisions?limit=20` 最近决策，含刷新、加载与错误提示）、API 文档与图谱；`?view=docs` / `?view=graph` 可直达对应视图。图谱视图含索引新鲜度徽标、节点检索与类型过滤、粘性详情面板（血缘 / 属性 / 计算摘要 / 出边入边表格）、深度与方向有界的邻域探索、覆盖率进度与缺口清单，以及需二次确认的节点写入；表格为容器查询对象，窄于 560px 时逐格注入列名并堆叠，表头滚动时粘住，行链接支持上下方向键移动焦点。
 - 13 种语言与 agenthub 一致：`en / zh / zh-TW / es / fr / de / it / ru / ja / ko / pt / ar / hi`。优先级 `?lang=` > localStorage(`agentmem.lang`) > 浏览器语言 > 英文；英文浅合并兜底，阿拉伯语 RTL 镜像 `<html lang|dir>`；界面文案与文档正文在 13 语言下均有各自译文。

@@ -199,7 +199,7 @@ scope，见 [mcp.md](./mcp.md)。
 {
   "status": "ok",
   "postgres": "fake (offline)",
-  "compute_runtimes": "postgres",
+  "compute_runtimes": "bigquery,dbt,looker,postgres,python",
   "graph": "builtin",
   "adapter:okf": "ok",
   "adapter:memory": "ok"
@@ -210,7 +210,7 @@ scope，见 [mcp.md](./mcp.md)。
 |---|---|
 | `status` | `ok`；任一适配器不健康时为 `degraded` |
 | `postgres` | `configured`（配置了 DSN）或 `fake (offline)` |
-| `compute_runtimes` | 已配置的 runtime 名单，逗号分隔 |
+| `compute_runtimes` | 五个受支持 runtime 的固定名单（按名称排序），逗号分隔；未配置 sidecar 的出向 runtime 仍在列，执行时 fail-closed（`Unsupported`） |
 | `graph` | `builtin` / `remote`；未启用为 `disabled`，装配失败为 `unavailable` |
 | `adapter:<name>` | 每个已启用适配器的 `ok` / `unhealthy` |
 
@@ -225,7 +225,8 @@ scope，见 [mcp.md](./mcp.md)。
 | `/assets/*` | `GET`、`HEAD` | 带内容哈希的静态资源，`Cache-Control: public, max-age=31536000, immutable` |
 
 两条都是匿名可读白名单（`handlers.Console.Public` 的封闭清单）；页面用更宽的 CSP，其余安全头相同。
-`AGENTMEM_CONSOLE_ENABLED=false` 时这两条与未知路径一样返回 JSON `404 not found`，
+`AGENTMEM_CONSOLE_ENABLED=false` 时这两条与未知路径一样返回 JSON `404 not found`；
+鉴权开启时，未带令牌的请求按 §2.4 的中间件顺序先得到 `401`，通过鉴权后才落到 `404`。
 其余 API 路由、权限矩阵与 `/healthz` 完全不变，即纯 API 部署。
 
 ## 6. 知识读写

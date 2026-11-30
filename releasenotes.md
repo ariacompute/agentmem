@@ -60,7 +60,9 @@ and a rule-first smart router.
 - **Interfaces**: JSON HTTP API (including `/v1/computations`, the
   `/v1/graph*` family and the `/mcp` transport), twelve CLI commands (including
   `compute`, `computations`, `graph` and `mcp`) and pure-function ranking and
-  routing evaluation.
+  routing evaluation. The endpoint contract is versioned in `docs/api.md`:
+  23 method+path pairs, the permission matrix, the error model and
+  request/response samples.
 - **Web console, compiled in**: a dependency-free ES module page with a status
   view, an in-app HTTP API reference (23 method+path combinations) and a graph
   view (index freshness, node search, sticky lineage and edge tables, bounded
@@ -76,9 +78,10 @@ and a rule-first smart router.
   until explicitly chosen. Offline `node:test` suites guard copy coverage,
   endpoint drift and the palette. `AGENTMEM_CONSOLE_ENABLED` (default `true`)
   switches the page off: with it set to `false`, `GET /`, `/assets/*` and
-  unknown static paths answer JSON `404` while the 23 API routes, the
-  permission matrix, rate limiting and `GET /healthz` stay identical — an
-  API-only deployment needs no rebuild.
+  unknown static paths answer JSON `404` once a request passes authentication
+  (an unauthenticated request still gets `401` first while authentication is
+  on), while the 23 API routes, the permission matrix, rate limiting and
+  `GET /healthz` stay identical — an API-only deployment needs no rebuild.
 - **Coverage gate**: `make cover` requires 100% statement coverage for every
   package in `go list ./...`, measured per package so a package covered only
   from another package's tests still fails. The PostgreSQL store is covered
@@ -110,7 +113,7 @@ and a rule-first smart router.
   files.
 - **Security hardening (breaking)**: a request can no longer assert its own
   identity. Bearer tokens are configured as SHA-256 digests, map to a subject
-  and scopes, and the five-scope permission matrix covers all nine routes
+  and scopes, and the seven-scope permission matrix covers all 23 routes
   (`401` / `403` / `429` are now part of the contract). Private bodies are
   readable only by their owner, and a denied read is indistinguishable from a
   missing document. Error bodies are redacted, outbound calls go through a host

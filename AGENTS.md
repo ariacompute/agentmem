@@ -10,7 +10,9 @@ router with an AFM-D System One fallback. `web/` is a dependency-free ES module
 console (status + HTTP API docs + try-it workbench) bundled into
 `internal/webui/dist` and embedded in the binary, which serves it on the same
 listener as the API. `AGENTMEM_CONSOLE_ENABLED=false` answers JSON `404` for the
-page and its assets, which is the supported pure-API posture.
+page and its assets once a request passes authentication (an unauthenticated
+request still gets `401` first while authentication is on), which is the
+supported pure-API posture.
 
 The same binary is also an MCP server: `internal/mcp` holds the JSON-RPC core,
 tool registry and session table, `POST`/`GET`/`DELETE /mcp` is its Streamable
@@ -90,7 +92,9 @@ upward import: `internal/auth` (consumed by `handlers` / `cli`),
   must be added to `routePermissions` in `internal/handlers/security.go`.
 - **Errors are redacted at the edge.** Clients see a fixed class string and a
   stable status code; internal logs may record the error type (`%T`) but never
-  bodies, DSNs, SQL parameters or external stderr.
+  bodies, DSNs, SQL parameters or external stderr. In `internal/router` this is
+  enforced statically: a package test rejects any non-test source that builds a
+  caller-visible string with `.Error()`; route through `redactError` instead.
 - **Production fails closed.** `AGENTMEM_MODE=production` requires
   `AGENTMEM_AUTH_ENABLED=true`, at least one token, a DSN without
   `sslmode=disable`, and `AGENTMEM_EGRESS_ALLOWED_HOSTS` whenever an outbound
@@ -114,8 +118,10 @@ upward import: `internal/auth` (consumed by `handlers` / `cli`),
   URL, a draft, a log line or `localStorage`. `AGENTMEM_CONSOLE_ENABLED=false`
   is the one supported way to remove that public surface: `cmdServe` then
   leaves `handlers.Options.Console` nil (never a typed-nil `*webui.Handler`) and
-  the mux answers JSON `404` for `/` and `/assets/*` while every API route,
-  the permission matrix and `/healthz` stay identical.
+  the mux answers JSON `404` for `/` and `/assets/*` once the request passes
+  authentication (with authentication on, an unauthenticated request still gets
+  `401` first) while every API route, the permission matrix and `/healthz` stay
+  identical.
 - **Web rendering is checked with impeccable.** `make web-audit` runs
   `impeccable detect` on the `web/` source (no browser required) and fails the
   build on any anti-pattern. The CLI version is pinned exactly in

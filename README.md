@@ -178,7 +178,7 @@ Copy `.env.example` to `.env` and adjust it. `config.Load` reads that file (defa
 | `AGENTMEM_ENV_FILE` | `.env` | Path to the env file |
 | `AGENTMEM_ADDR` | `127.0.0.1:8080` | HTTP listen address |
 | `AGENTMEM_MODE` | `dev` | `dev` or `production` (production requires a DSN) |
-| `AGENTMEM_CONSOLE_ENABLED` | `true` | Serve the embedded console at `GET /` and `/assets/*`; `false` makes those paths JSON `404` for a pure API deployment |
+| `AGENTMEM_CONSOLE_ENABLED` | `true` | Serve the embedded console at `GET /` and `/assets/*`; `false` makes those paths JSON `404` for a pure API deployment (with authentication on, an unauthenticated request still gets `401` first) |
 | `AGENTMEM_GIT_ROOT` | `./data/bundle` | Root of the OKF bundle |
 | `AGENTMEM_GIT_AUTHOR_NAME` | `agentmem` | Git commit author name |
 | `AGENTMEM_GIT_AUTHOR_EMAIL` | `agentmem@localhost` | Git commit author email |
@@ -443,7 +443,7 @@ Reports Recall@k, Precision@k, nDCG@k, MRR, MAP and HitRate@k as pure functions 
 `web/` is a dependency-free ES module console with three views: **Status** (health + recent routing decisions), **API docs** (all 23 HTTP method + path combinations, request/response samples, conventions and error codes) and **Graph** (index freshness, node search, lineage, neighbourhood walk and answerability).
 
 - **Served by the binary.** Vite bundles `web/` straight into `internal/webui/dist`, `//go:embed` compiles that directory into `agentmem`, and `serve` answers `GET /` with the page and `/assets/*` with the hashed bundles. No reverse-proxy document root, no second process, no runtime JS dependency.
-- **Optional.** `AGENTMEM_CONSOLE_ENABLED=false` disables it at configuration time: `GET /` and `/assets/*` answer JSON `404`, and the 23 API routes, the permission matrix, rate limiting and `GET /healthz` are unchanged. Use it when the service only ever needs an API surface.
+- **Optional.** `AGENTMEM_CONSOLE_ENABLED=false` disables it at configuration time: `GET /` and `/assets/*` answer JSON `404` once a request passes authentication (an unauthenticated request still gets `401` first while authentication is on), and the 23 API routes, the permission matrix, rate limiting and `GET /healthz` are unchanged. Use it when the service only ever needs an API surface.
 - **Try it in place.** Every endpoint row expands into a workbench: editable query parameters and JSON body, one click to send a real same-origin request, then status code, duration, response headers and a pretty-printed body. Write routes (`POST /v1/knowledge`, `POST /v1/migrate`, `POST /v1/computations`, `PUT /v1/graph/node`, `POST /v1/graph/index`, `POST /v1/graph/edges`) require an explicit confirmation first.
 - **Graph view.** `?view=graph` adds the third view: index freshness (`fresh` / `stale` / `rebuilding`), a keyword and type filter over declared nodes, a sticky detail panel with lineage, properties, Attested Computation summary and in/out edge tables, a depth- and direction-bounded neighbourhood walk, and an answerability panel that renders coverage with a native `<progress>` next to the explicit gap list. Tables are query containers: below 560px each cell is relabelled and stacked, and every column header stays sticky while scrolling.
 - **Credentials stay in the tab.** The bearer token is kept in `sessionStorage` only, sent as an `Authorization` header, never appended to a URL, a saved draft or a log line; closing the tab drops it.

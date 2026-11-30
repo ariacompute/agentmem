@@ -163,3 +163,40 @@ func TestConsoleRejectsNonReadMethods(t *testing.T) {
 		}
 	}
 }
+
+// TestConsoleOffKeepsTheDocumentedAuthOrder locks the API-only posture: the
+// console switch removes the page, but authentication still runs first, so an
+// unauthenticated GET gets 401 and only an authenticated one reaches the mux's
+// JSON 404. docs/api.md §5.2 states exactly this condition.
+func TestConsoleOffKeepsTheDocumentedAuthOrder(t *testing.T) {
+	opts, tokens := securedOptions(t)
+	if opts.Console != nil {
+		t.Fatal("securedOptions must leave the console off")
+	}
+	srv := newTestServerWithOptions(t, opts)
+	defer srv.Close()
+
+	for _, path := range []string{"/", "/index.html", "/assets/missing.js"} {
+		resp, _ := doJSON(t, http.MethodGet, srv.URL+path, nil, "")
+		if resp.StatusCode != http.StatusUnauthorized {
+			t.Fatalf("anonymous GET %s = %d, want 401", path, resp.StatusCode)
+		}
+		if got := resp.Header.Get("WWW-Authenticate"); got == "" {
+			t.Fatalf("anonymous GET %s has no WWW-Authenticate", path)
+		}
+
+		authed, body := doJSON(t, http.MethodGet, srv.URL+path, map[string]string{
+			"Authorization": tokens["admin"],
+		}, "")
+		if authed.StatusCode != http.StatusNotFound {
+			t.Fatalf("authenticated GET %s = %d, want 404", path, authed.StatusCode)
+		}
+		var payload map[string]string
+		if err := json.Unmarshal([]byte(body), &payload); err != nil {
+			t.Fatalf("GET %s answered non-JSON %q", path, body)
+		}
+		if payload["error"] != "not found" {
+			t.Fatalf("GET %s body = %q", path, body)
+		}
+	}
+}

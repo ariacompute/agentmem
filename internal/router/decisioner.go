@@ -70,7 +70,7 @@ func (c *Composite) Decide(ctx context.Context, task DecisionTask) (RouteDecisio
 	}
 	d, err := c.Fallback.Decide(ctx, task)
 	if err != nil {
-		return failClosedDecision("fallback error: " + err.Error()), nil
+		return failClosedDecision("fallback error: " + redactError("systemone failed", err)), nil
 	}
 	return sanitizeDecision(d, task.Eligible), nil
 }

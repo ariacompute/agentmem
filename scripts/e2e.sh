@@ -416,14 +416,15 @@ trap 'exit 143' TERM
 PORTS="$(python3 -c '
 import socket
 socks = []
-for _ in range(10):
+for _ in range(12):
     s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     s.bind(("127.0.0.1", 0))
     socks.append(s)
 print(" ".join(str(s.getsockname()[1]) for s in socks))
 ')" || { echo "error: cannot allocate local ports" >&2; exit 2; }
 read -r PORT_BASE PORT_AUTH PORT_RATE PORT_SIDE PORT_CONSOLE PORT_GRAPH_OFF \
-  PORT_ONTOLOGY PORT_REMOTE PORT_ENGINE PORT_MCP_CAP <<< "$PORTS"
+  PORT_ONTOLOGY PORT_REMOTE PORT_ENGINE PORT_MCP_CAP \
+  PORT_FALLBACK PORT_UNREACHABLE <<< "$PORTS"
 
 BASE_ENV="$WORK/base.env"
 AUTH_ENV="$WORK/auth.env"
@@ -521,6 +522,14 @@ make_env "$SIDECAR_MULTI_ENV" "$PORT_BASE" 100000 1000000 \
 # time, so GET / and /assets/* must answer JSON 404 while the API keeps working.
 CONSOLE_ENV="$WORK/console-off.env"
 make_env "$CONSOLE_ENV" "$PORT_CONSOLE" 100000 1000000 'AGENTMEM_CONSOLE_ENABLED=false'
+
+# System One fallback: PORT_UNREACHABLE is allocated but never bound, so a
+# general query reaches the fallback decisioner and fails with a transport
+# error. The caller-visible reason must stay a fixed class, never the endpoint.
+FALLBACK_ENV="$WORK/fallback.env"
+make_env "$FALLBACK_ENV" "$PORT_FALLBACK" 100000 1000000 \
+  "AGENTMEM_SYSTEMONE_ENDPOINT=http://127.0.0.1:$PORT_UNREACHABLE" \
+  'AGENTMEM_EGRESS_ALLOWED_HOSTS=127.0.0.1'
 
 # One-session MCP profile: the transport must refuse the second initialize with the
 # documented capacity error and keep the live session usable, then free the slot on
@@ -1844,6 +1853,28 @@ if start_server console-off "$CONSOLE_ENV" "$PORT_CONSOLE"; then
   end_case
 else
   fail_case H68 "API-only profile" "service failed to start: $(head -c 200 "$WORK/serve-console-off.log" | tr '\n' ' ')"
+fi
+stop_server
+
+# ===========================================================================
+section "3b3. System One fallback redaction"
+# ===========================================================================
+if start_server fallback "$FALLBACK_ENV" "$PORT_FALLBACK"; then
+  begin_case H83 "System One fallback errors never reach the client or the audit"
+  http_req POST /v1/query '{"query":"zq qw rt"}'
+  a_status 200
+  a_json_eq decision.rule_id fail_closed
+  a_json_eq decision.source fallback
+  hasnt "$(jget "$BODY" decision.reason)" '127.0.0.1' 'decision.reason'
+  hasnt "$(jget "$BODY" decision.reason)" 'http://' 'decision.reason'
+  hasnt "$(jget "$BODY" decision.reason)" 'v1/systemone' 'decision.reason'
+  http_req GET '/v1/decisions?limit=5' ''
+  a_status 200
+  a_body_hasnt '127.0.0.1'
+  a_body_hasnt 'v1/systemone'
+  end_case
+else
+  fail_case H83 "System One fallback profile" "service failed to start: $(head -c 200 "$WORK/serve-fallback.log" | tr '\n' ' ')"
 fi
 stop_server
 
