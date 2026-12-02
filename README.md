@@ -240,7 +240,7 @@ go run ./cmd/agentmem validate --env .env
 
 ### `B` Docker Compose
 
-The repository ships `docker-compose.yml` (PostgreSQL + agentmem) and a multi-stage `Dockerfile`: the Go backend is built under `golang:1.27.3-alpine`, the static web console is bundled with Bun under `oven/bun:alpine`, and both are assembled into a minimal `alpine:3.21` image that runs as an unprivileged `agentmem` user.
+The repository ships `docker-compose.yml` (PostgreSQL + agentmem) and a multi-stage `Dockerfile`: the Go backend is built under `golang:1.27.3-alpine`, the static web console is bundled with Bun under `oven/bun:alpine`, and both are assembled into a minimal `alpine:3.21` image that runs as an unprivileged `agentmem` user. On a published GitHub release the same image is built from that Dockerfile and pushed to DockerHub (`ariacompute/agentmem-server`), Quay.io (`quay.io/ariacompute/agentmem-server`) and GHCR (`ghcr.io/ariacompute/agentmem-server`), tagged with the release tag and `latest`.
 
 1. Create `.env` from the template:
 

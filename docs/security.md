@@ -157,7 +157,7 @@ AGENTMEM_AUTH_TOKENS='[
 3. 非空出向端点必须配置 `AGENTMEM_EGRESS_ALLOWED_HOSTS`；`AGENTMEM_GRAPH_BACKEND=remote` 时 `AGENTMEM_GRAPH_REMOTE_TOKEN_ENV` 指向的环境变量在进程环境中必须已设置（只存变量名，不存令牌）；
 4. 其余校验（adapter kind 白名单、ACL 可见性枚举、限流取值范围、frontmatter 上限）与模式无关，始终生效。
 
-容器与交付面：镜像以非 root 用户运行且仅 `/app/data` 可写，运行时镜像随 Alpine 版本刷新 CA bundle；`docker-compose.yml` 把 `8080` 与 `5432` 绑定在 `127.0.0.1`，容器内仍监听 `0.0.0.0`（容器网络所需）。CI 默认仅 `contents: read`，`persist-credentials: false`；GitHub Release 资产上传用 `github.token`，镜像推送用仓库 secret `ARIACOMPUTE_TOKEN`（只授 `write:packages`，需定期轮换；见 `SECURITY.md` 的剩余风险）。
+容器与交付面：镜像以非 root 用户运行且仅 `/app/data` 可写，运行时镜像随 Alpine 版本刷新 CA bundle；`docker-compose.yml` 把 `8080` 与 `5432` 绑定在 `127.0.0.1`，容器内仍监听 `0.0.0.0`（容器网络所需）。CI 默认仅 `contents: read`，`persist-credentials: false`；GitHub Release 资产上传用 `github.token`，镜像推送用 `DOCKERHUB_TOKEN` / `QUAY_TOKEN` / `ARIACOMPUTE_TOKEN` 三个仓库 secret，分别只授 DockerHub、Quay.io 与 GHCR 的写权限（需定期轮换；见 `SECURITY.md` 的剩余风险）。
 
 信任库：Go 1.27.3 内置 `crypto/x509` 的 eMudhra（emSign）弱中间 CA 屏蔽列表。`make check-trust-store` 在离线环境按 2 个根 + 8 个中间证书的 SHA-256 指纹扫描系统/镜像 CA bundle，退出码 `0` 干净、`1` 命中、`2` 无法读取；不做网络探测（正向/拦截代理会产生误判）。
 

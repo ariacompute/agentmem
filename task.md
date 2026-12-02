@@ -222,6 +222,16 @@
 - [x] e2e：`C47`–`C51`、`F29`、`H84`–`H88`、`S28` 全部接入，`docs/e2e.md` 用例矩阵与计数同步；全量 `PASS=238 FAIL=0 SKIP=0`，`--no-gates` 为 232 行（231 pass + `SKIP G00`）。
 - [x] 验收：`go test ./...`、`make cover`（29 个包 100%，8916/8916 语句）、`go vet ./...`、`go build`、`make validate`、`make check-boundaries`、`make e2e`（238 条）、`cd web && bun test`（100 条 / 11 文件）、`bun run build`（产物哈希未变）、`bun run audit`（0 命中）全绿。
 
+## 阶段 23 · 发布镜像三仓同步
+
+目标：发布 GitHub Release 时，用仓库根 `Dockerfile` 构建同一镜像并推送到 DockerHub、Quay.io 与 GHCR，每个仓同时提供 release tag 与 `latest`。
+
+- [x] `.github/workflows/release.yml`：触发改为 `release.published` 并加 `concurrency: release`（旧 run 不会晚到覆盖 `latest`）；`packages` / `macos` / `publish` 三个 job 保持不变。
+- [x] `image` job 重写：按 `github.event.release.tag_name` 检出，校验 tag 是合法容器 tag；登录 DockerHub / Quay.io / GHCR，用 `docker/build-push-action@v7` 从 `./Dockerfile` 构建 `linux/amd64` 镜像，推送 `ariacompute/agentmem-server`、`quay.io/ariacompute/agentmem-server`、`ghcr.io/ariacompute/agentmem-server` 的 tag+latest，并写入 `org.opencontainers.image.*` 标签。
+- [x] 凭证：新增 `DOCKERHUB_USERNAME` / `DOCKERHUB_TOKEN`、`QUAY_USERNAME` / `QUAY_TOKEN`，沿用 `ARIACOMPUTE_TOKEN`；全部只传给 `docker/login-action`，不回显。
+- [x] 文档：`SECURITY.md` 与 `docs/security.md` 补三仓 token 与轮换口径；中英 README 补镜像发布位置；`requirements.md` §7 补镜像交付。
+- [x] 验收：`python3` 解析 workflow YAML；`docker build -t agentmem:release-check .` 成功，容器 `/healthz` 返回 200；`git diff --check` 干净。三仓实际 push 需在测试 release 上确认（本地无 secrets）。
+
 ## 验收
 
 ```bash

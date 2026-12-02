@@ -101,17 +101,23 @@ tracked as follow-ups rather than silently approximated:
 ## Residual risk: release credentials
 
 Release assets are uploaded with the workflow's own `GITHUB_TOKEN`. Image
-publishing to GHCR uses the `ARIACOMPUTE_TOKEN` repository secret — a personal
-access token granted no scope beyond `write:packages`. It is long-lived by
-nature, so:
+publishing uses three sets of repository secrets, one per registry:
 
-- keep it scoped to `write:packages` only and bound to a dedicated account;
-- rotate it on a fixed schedule and immediately after any suspected exposure;
+- `DOCKERHUB_USERNAME` / `DOCKERHUB_TOKEN` for `ariacompute/agentmem-server`;
+- `QUAY_USERNAME` / `QUAY_TOKEN` for `quay.io/ariacompute/agentmem-server`;
+- `ARIACOMPUTE_TOKEN` for `ghcr.io` — a personal access token granted no scope
+  beyond `write:packages`.
+
+Each token is scoped to writing its named registry/repository and bound to a
+dedicated account. They are long-lived by nature, so:
+
+- keep each token scoped to the minimum write permission its registry allows;
+- rotate them on a fixed schedule and immediately after any suspected exposure;
 - rotate by writing a new value into the repository secret — no workflow change
   is required;
-- never print it: the workflow passes it only to `docker/login-action`, and no
-  step echoes the login configuration.
+- never print them: the workflow passes each one only to `docker/login-action`,
+  and no step echoes the login configuration.
 
-Replacing it with a short-lived OIDC federation (`id-token: write` plus
+Replacing them with a short-lived OIDC federation (`id-token: write` plus
 `docker/login-action`'s cloud providers) is the preferred end state and remains
 future work.

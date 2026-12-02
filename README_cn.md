@@ -240,7 +240,7 @@ go run ./cmd/agentmem validate --env .env
 
 ### `B` Docker Compose
 
-仓库附带 `docker-compose.yml`（PostgreSQL + agentmem）与多阶段 `Dockerfile`：Go 后端在 `golang:1.27.3-alpine` 下构建，静态 web 控制台在 `oven/bun:alpine` 下用 Bun 打包，二者合并进以非特权用户 `agentmem` 运行的极简 `alpine:3.21` 镜像。
+仓库附带 `docker-compose.yml`（PostgreSQL + agentmem）与多阶段 `Dockerfile`：Go 后端在 `golang:1.27.3-alpine` 下构建，静态 web 控制台在 `oven/bun:alpine` 下用 Bun 打包，二者合并进以非特权用户 `agentmem` 运行的极简 `alpine:3.21` 镜像。发布 GitHub Release 时用同一份 Dockerfile 构建镜像，并以 release tag 与 `latest` 推送到 DockerHub（`ariacompute/agentmem-server`）、Quay.io（`quay.io/ariacompute/agentmem-server`）与 GHCR（`ghcr.io/ariacompute/agentmem-server`）。
 
 1. 基于模板生成 `.env`：
 
