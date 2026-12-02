@@ -202,6 +202,31 @@ describe('try-it response formatting', () => {
     assert.deepEqual(summarizeHeaders(null), [])
   })
 
+  it('degrades to no token when the ambient sessionStorage getter throws', () => {
+    const previous = globalThis.window
+    globalThis.window = {
+      get sessionStorage() {
+        throw new Error('private mode')
+      },
+    }
+    try {
+      assert.equal(readToken(), '')
+      assert.equal(storeToken('  '), '')
+    } finally {
+      globalThis.window = previous
+    }
+  })
+
+  it('accepts a plain object header bag as well as a Headers instance', () => {
+    assert.deepEqual(
+      summarizeHeaders({ 'Content-Type': 'application/json', 'X-Noise': 'x', 'Retry-After': '5' }),
+      [
+        ['content-type', 'application/json'],
+        ['retry-after', '5'],
+      ],
+    )
+  })
+
   it('maps statuses to a tone and a hint without inventing new ones', () => {
     assert.equal(statusTone(200), 'ok')
     assert.equal(statusTone(404), 'client')

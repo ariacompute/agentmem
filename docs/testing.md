@@ -113,8 +113,10 @@ go run ./scripts/coverage -profile coverage.out -exclude exceptions.txt
 | `okf.Marshal` 的 `encoder.Close` 分支 | 写入 `bytes.Buffer` 的 Close 不会失败 |
 | `meta.PostgresStore.GraphNeighbors` / `PruneGraphNodes` 的 `json.Marshal([]string)` 分支 | 编码 `[]string` 不可能失败 |
 | `meta.shortestPathByLevel` 的重复 parent 检查 | 与 `visited` 同时置位，重复边已由 default 分支处理 |
+| `web/src/main.js` 的 `loadStatus` catch | `loadStatusSnapshot` 用 `Promise.allSettled`，两个探针失败都进快照，不会 reject |
+| `web/src/views/backup.js` 表格的标量单元格分支 | 所有调用方都传节点，标量分支从未执行（表格改为直接接收节点） |
 
-删除后均由 `go vet`、`go test ./...`、`make e2e` 验证语义未变。
+删除后均由 `go vet`、`go test ./...`、`make e2e`、`cd web && bun test` 验证语义未变。
 
 ## 6. 分层
 
@@ -124,7 +126,30 @@ go run ./scripts/coverage -profile coverage.out -exclude exceptions.txt
 | 数据库替身 | `internal/meta` | SQL 拼装、事务、行扫描 |
 | 黑盒验收 | `scripts/e2e.sh` | 真实二进制、真实 HTTP、CLI 与 MCP 传输 |
 | 覆盖率门禁 | `scripts/coverage` | 包级 100%、缺包检测、排除策略 |
+| Web 控制台 | `web/tests` | 视图渲染、壳层动作、请求构造、覆盖率门禁 |
 
 `make e2e` 的 `G09` 用一份故意不达标的 profile 证明门禁会失败，`G10` 证明
 `make cover` 同时接在 `Makefile` 与 CI 上。两者在 `--no-gates` 下同样执行——它们证明的
 正是「门禁仍在」，若随慢门禁一起跳过，摘掉 `make cover` 后 CI 会保持全绿。
+
+## 7. Web 控制台覆盖率
+
+`web/bunfig.toml` 把覆盖率直接变成 `bun test` 的门禁：
+
+```toml
+[test]
+coverage = true
+coverageThreshold = 1.0
+coveragePathIgnorePatterns = ["tests/**"]
+```
+
+- **口径**：Bun 的 V8 覆盖统计 `web/src/**` 的行与函数，`tests/**` 是脚手架不计入。
+  任一源文件低于 100% 行或 100% 函数，`bun test` 以退出码 1 结束；CI 的 web job 与本地
+  `cd web && bun test` 都是这条门禁，不需要额外的 `--coverage` 参数。
+- **用例形态**：`node:test`（零新增依赖）。`tests/helpers/dom.mjs` 提供 `installDom()`：安装
+  并还原 `document` / `window` / 可选 `fetch`，`FakeNode` 覆盖 classList、dataset、属性、
+  事件派发与 `querySelectorAll`。视图测试直接调用导出的 `render*`；壳层测试用带查询串的
+  动态 `import('../src/main.js?case=…')` 为每个场景取一份新模块实例。
+- **断言质量**：错误路径断言固定文案且不泄露请求 URL；归一化后的调用记录不把点击事件算作
+  动作参数（`isEvent` 过滤），否则 `deepEqual` 只会比较事件对象。
+- **当前**：21 个 spec / 157 条用例，行与函数均为 100%。新增分支必须同时覆盖正常与异常路径。

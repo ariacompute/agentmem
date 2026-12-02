@@ -83,6 +83,17 @@ describe('status snapshot', () => {
     assert.equal(seen[1][1].headers.Authorization, 'Bearer probe-token')
   })
 
+  it('reports a non-auth decisions failure with the generic API error', async () => {
+    const { loadStatusSnapshot } = await import('../src/views/status-loader.js')
+    const { t } = await import('../src/lib/i18n.js')
+    const fakeFetch = async (url) => (url === '/healthz' ? payload({ status: 'ok' }) : refusal(500))
+
+    const snapshot = await loadStatusSnapshot(fakeFetch, '')
+    assert.equal(snapshot.health.status, 'ok')
+    assert.equal(snapshot.decisionsError, t('shell', 'apiError') + t('shell', 'badStatus'))
+    assert.notEqual(snapshot.decisionsError, t('shell', 'decisionsAuth'))
+  })
+
   it('renders the token hint beside the decisions, never across the health card', async () => {
     const { renderStatus } = await import('../src/views/status.js')
     const { t } = await import('../src/lib/i18n.js')

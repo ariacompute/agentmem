@@ -50,10 +50,9 @@ const graphState = initialGraphState()
 // across the shell's re-renders, like the graph selection above.
 const backupState = initialBackupState()
 const VIEWS = ['status', 'docs', 'graph', 'backup']
-const initialView =
-  typeof window !== 'undefined' && window.location
-    ? new URLSearchParams(window.location.search).get('view')
-    : null
+const initialSearch =
+  typeof window !== 'undefined' && window.location ? window.location.search : ''
+const initialView = new URLSearchParams(initialSearch).get('view')
 let view = VIEWS.includes(initialView) ? initialView : 'status'
 let langMenuOpen = false
 
@@ -216,17 +215,11 @@ function render() {
 }
 
 async function loadStatus() {
-  try {
-    // The docs workbench token is reused for the private decisions probe. The
-    // loader keeps a 401/403 there from masking the public /healthz result.
-    Object.assign(statusState, await loadStatusSnapshot(fetch, readToken()))
-  } catch (err) {
-    statusState.health = {}
-    statusState.decisions = []
-    statusState.healthError = t('shell', 'apiError') + err.message
-    statusState.decisionsError = ''
-    statusState.loaded = true
-  }
+  // The docs workbench token is reused for the private decisions probe. The
+  // loader keeps a 401/403 there from masking the public /healthz result, and
+  // it resolves both probes with allSettled, so a failed probe is a field in
+  // the snapshot rather than a rejection here.
+  Object.assign(statusState, await loadStatusSnapshot(fetch, readToken()))
   if (view === 'status') render()
 }
 

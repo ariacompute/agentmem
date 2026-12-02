@@ -475,7 +475,7 @@ bun x impeccable detect http://localhost:5173 > impeccable-report.txt
 bun x impeccable detect http://localhost:5173 --quiet
 ```
 
-Editing the console means rebuilding the embed output: `cd web && bun install --frozen-lockfile && bun run build` (or `make web`) rewrites `internal/webui/dist`, which is committed so `go build` and `go test ./...` stay bun-free and offline. `make web-verify` rebuilds and fails if that directory is stale. No runtime framework is required, and the Go binary does not depend on a JS runtime. Frontend checks run offline with `cd web && bun test` (Bun's built-in test runner, no extra dependencies).
+Editing the console means rebuilding the embed output: `cd web && bun install --frozen-lockfile && bun run build` (or `make web`) rewrites `internal/webui/dist`, which is committed so `go build` and `go test ./...` stay bun-free and offline. `make web-verify` rebuilds and fails if that directory is stale. No runtime framework is required, and the Go binary does not depend on a JS runtime. Frontend checks run offline with `cd web && bun test` (Bun's built-in test runner, no extra dependencies); `web/bunfig.toml` makes that run a real gate by failing below 100% line or function coverage of `web/src/**`.
 
 <div align="right">
 
@@ -634,6 +634,7 @@ Everything runs offline (`GOPROXY=off`, file-fake store, no Postgres/network/cre
 | `make clean` | remove `bin/` (`internal/webui/dist` is a committed build input) |
 | `make e2e` | user-perspective offline black-box acceptance ([Test](#-test)) |
 | `make cover` | per-package statement coverage gate at 100% ([docs/testing.md](./docs/testing.md)) |
+| `cd web && bun test` | console suites plus the 100% line/function gate from `web/bunfig.toml` |
 
 `go test ./...` passes without Postgres, network or credentials. Set `AGENTMEM_TEST_PG_DSN` to enable the optional real-PostgreSQL integration test.
 

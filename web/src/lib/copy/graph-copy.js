@@ -1,8 +1,9 @@
 // Prose for the graph view, for all 13 languages.
 //
-// Like the other copy modules, KEYS is the single source of truth and build()
-// refuses a row of the wrong length. Wire values (node types, edge types,
-// concept ids, verdicts) stay untranslated machine data in the view.
+// Like the other copy modules, KEYS is the single source of truth and
+// assembleCopy() refuses a row of the wrong length. Wire values (node types,
+// edge types, concept ids, verdicts) stay untranslated machine data in the view.
+import { assembleCopy } from './assemble.js'
 export const GRAPH_KEYS = [
   'navGraph',
   'headTitle',
@@ -497,15 +498,4 @@ const rows = {
   ],
 }
 
-function build(table) {
-  const out = {}
-  for (const [code, values] of Object.entries(table)) {
-    if (values.length !== GRAPH_KEYS.length) {
-      throw new Error(`graph-copy.${code} has ${values.length} of ${GRAPH_KEYS.length} strings`)
-    }
-    out[code] = Object.fromEntries(GRAPH_KEYS.map((key, i) => [key, values[i]]))
-  }
-  return out
-}
-
-export const graphCopy = build(rows)
+export const graphCopy = assembleCopy(rows, GRAPH_KEYS, 'graph-copy')

@@ -232,6 +232,17 @@
 - [x] 文档：`SECURITY.md` 与 `docs/security.md` 补三仓 token 与轮换口径；中英 README 补镜像发布位置；`requirements.md` §7 补镜像交付。
 - [x] 验收：`python3` 解析 workflow YAML；`docker build -t agentmem:release-check .` 成功，容器 `/healthz` 返回 200；`git diff --check` 干净。三仓实际 push 需在测试 release 上确认（本地无 secrets）。
 
+## 阶段 24 · Web 控制台覆盖率门禁
+
+目标：把「每个包 100%」的同一把尺子用到内嵌控制台，让未测视图与壳层动作无法长期潜伏。
+
+- [x] 门禁：新增 `web/bunfig.toml`（`coverage = true`、`coverageThreshold = 1.0`、`coveragePathIgnorePatterns = ["tests/**"]`），`bun test` 低于 100% 行或函数即退出码 1；CI 的 web job 与本地命令都不需要额外参数。
+- [x] 可测性：新增 `web/tests/helpers/dom.mjs`（无依赖假 DOM：安装/还原 `document`/`window`/`fetch`，`FakeNode` 支持 classList、dataset、属性、事件与 `querySelectorAll`）；5 份 copy 表共用的构建逻辑抽成 `web/src/lib/copy/assemble.js`，长度守卫可直接单测。
+- [x] 用例：状态 / 文档 / 图谱 / 备份四个视图的正常与异常分支；try-it 面板（token 同步、写确认、网络错误、截断、`performance` 回退）；i18n 无浏览器回退、theme 启动与 OS 媒体查询、状态快照的非鉴权失败；壳层用默认、`?view=graph`、`?view=backup` 三条引导路径覆盖 load / search / select / expand / answer / reindex / save 与备份创建 / 上传 / 下载 / 恢复及失败分支，共 21 个 spec / 157 条用例。
+- [x] 删除不可达代码：`main.js` 的 `loadStatus` catch（`loadStatusSnapshot` 用 `allSettled`，不会 reject）与 `views/backup.js` 表格的标量单元格分支；登记在 `docs/testing.md` 第 5 节。
+- [x] 文档：`docs/testing.md` 新增第 7 节（口径、用例形态、断言质量）；`requirements.md` 验收线与测试清单、中英 README、`AGENTS.md` 同步。
+- [x] 验收：`cd web && bun test` 行/函数 100%（rc=0）；`bun run build` 重建 `internal/webui/dist`；`bun run audit` 0 命中；`make cover` 仍为 29 个包 8916/8916。
+
 ## 验收
 
 ```bash

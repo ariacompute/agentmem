@@ -59,7 +59,7 @@
 - 评测：Recall@k / Precision@k / nDCG / MRR / MAP / HitRate@k 纯函数；显式区分覆盖率 Recall 与二值 HitRate。
 - 文档、CI、Docker、compose；`web/` 零运行时依赖原生 ES module 控制台（详见第 8 节）。
 - 镜像：发布 GitHub Release 时用仓库根 `Dockerfile` 构建 `linux/amd64` 镜像，同一镜像以 release tag 与 `latest` 推送到 DockerHub（`ariacompute/agentmem-server`）、Quay.io（`quay.io/ariacompute/agentmem-server`）与 GHCR（`ghcr.io/ariacompute/agentmem-server`），并带 `org.opencontainers.image.*` 的 source/version/revision/created 标签。
-- 验收线：`go test ./...`、`go vet ./...`、`go build ./cmd/agentmem`、`make cover`（每个包语句覆盖率 100%，PostgreSQL 层用 `sqlmock` 替身离线覆盖）、`make check-boundaries`、`make check-trust-store`、`make web-audit`（impeccable 版本由 `web/package.json` 精确固定）、`make e2e`、`cd web && bun test`、`cd web && bun run build` 全绿，离线无外部服务（`make web-audit` 源码级渲染检查 0 反模式；`make e2e` 以真实二进制驱动 CLI 与 HTTP 服务）。上述门禁全部在 CI 中执行；真实 Postgres 另由 `postgres-integration` 作业每日定时（保留手动派发）在临时 pgvector service container 上验证，不参与离线验收线。覆盖率口径、排除策略与接缝清单见 [docs/testing.md](./docs/testing.md)。
+- 验收线：`go test ./...`、`go vet ./...`、`go build ./cmd/agentmem`、`make cover`（每个包语句覆盖率 100%，PostgreSQL 层用 `sqlmock` 替身离线覆盖）、`make check-boundaries`、`make check-trust-store`、`make web-audit`（impeccable 版本由 `web/package.json` 精确固定）、`make e2e`、`cd web && bun test`、`cd web && bun run build` 全绿，离线无外部服务（`make web-audit` 源码级渲染检查 0 反模式；`make e2e` 以真实二进制驱动 CLI 与 HTTP 服务；`cd web && bun test` 由 `web/bunfig.toml` 打开 V8 覆盖率，把 `web/src/**` 的行与函数钉在 100%）。上述门禁全部在 CI 中执行；真实 Postgres 另由 `postgres-integration` 作业每日定时（保留手动派发）在临时 pgvector service container 上验证，不参与离线验收线。覆盖率口径、排除策略与接缝清单见 [docs/testing.md](./docs/testing.md)。
 
 ## 8. Web 控制台
 
@@ -71,7 +71,7 @@
 - light / dark 双主题共用纯黑白灰灰阶，不含任何色相；`index.html` 首屏脚本写 `data-theme`，未选择时跟随系统，仅显式切换持久化到 `agentmem.theme`；状态差异由亮度、描边、字重、形状与克制动效表达。
 - API 文档覆盖 `internal/handlers/http.go` 的 28 个 method+path 组合，含章节索引、分组端点表、可展开的请求/响应 JSON 样例，以及 Base URL、Content-Type、4 MiB 上限、`{"error":...}` 错误体、202/204/401/403/405/409/413/415/422/429/502 状态码、Bearer 令牌与权限范围、MCP 会话与协议版本头、`limit` 边界、无 CORS 响应头与无分页等通用约定；请求样例不出现 `subject` 字段（主体由服务端从令牌推导），出站 sidecar 线协议不属于对外 API。方法、路径、字段名、状态码与 JSON 样例在所有语言下逐字呈现。
 - 页面级 CSP 为 `default-src 'none'`，仅允许同源脚本/样式与同源 `connect-src`，唯一的内联首屏主题脚本以 SHA-256 摘要白名单放行。由二进制托管时，`serve` 启动期从内嵌 `index.html` 现算该摘要并组装响应头（Go 头与页面永不失配）；`web/index.html` 的 `Content-Security-Policy` meta 保留为纯静态托管时的兜底，`web/tests/security.test.mjs` 校验哈希与脚本文本一致、无外链资源与内联事件处理器。
-- Node 内置 `node:test` 套件（零新增依赖）：语言目录、译文完整性与英文兜底、端点表与后端路由一致性、try-it 的 URL/头部构造与写入确认、图请求构造（URL/头部/载荷/覆盖率与新鲜度派生）、备份请求构造（状态/创建/下载/上传/恢复确认）、单色守卫、主题解析/持久化、DOM 冒烟（四视图切换、示例展开、图谱结果与节点详情、备份归档与恢复报告、RTL、主题切换）；CI 的 web job 执行 `bun test`、`bun run build`，并用 `git diff --exit-code -- internal/webui/dist` 阻止陈旧产物发布。
+- Node 内置 `node:test` 套件（零新增依赖）：语言目录、译文完整性与英文兜底、copy 表构建器、端点表与后端路由一致性、try-it 的 URL/头部构造与写入确认、图请求构造（URL/头部/载荷/覆盖率与新鲜度派生）、备份请求构造（状态/创建/下载/上传/恢复确认）、单色守卫、主题解析/持久化、视图渲染（状态 / 文档 / 图谱 / 备份的正常与异常分支）、壳层动作（语言与主题切换、图谱检索/选择/邻域/可回答性/重建/写入、备份创建/上传/下载/恢复）与假 DOM 基础设施；`web/bunfig.toml` 让覆盖率成为门禁（`web/src/**` 行与函数 100%，`tests/**` 不计入）；CI 的 web job 执行 `bun test`、`bun run build`，并用 `git diff --exit-code -- internal/webui/dist` 阻止陈旧产物发布。
 - 页面不输出日志、不记录 API 响应正文；示例仅用占位值，不含正文、PII 或凭据。
 - Web 渲染质量采用 [pbakaus/impeccable](https://github.com/pbakaus/impeccable) 检查与优化：`make web-audit` 对 `web/` 做源码级 `impeccable detect`（无需浏览器），完整元素级规则（对比度、过小字号、间距）需运行中站点加本地 Chrome/Edge（`cd web && bun run dev` 后 `bun run audit:live`）。保持单色不变式，刻意避免 `.notice` 侧边强调边框等已知「AI 痕迹」；共享配置 `web/.impeccable/config.json`（关闭遥测），临时缓存被 `.gitignore` 排除。
 

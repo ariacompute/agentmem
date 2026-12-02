@@ -1,8 +1,9 @@
 // Prose for the shell (top bar, status page, footer), for all 13 languages.
 //
 // KEYS is the single source of truth. Each row holds one translation per key,
-// in exactly that order; build() refuses a row of the wrong length so a missing
-// translation fails at import time instead of rendering a blank label.
+// in exactly that order; assembleCopy() refuses a row of the wrong length so a
+// missing translation fails at import time instead of rendering a blank label.
+import { assembleCopy } from './assemble.js'
 export const SHELL_KEYS = [
   'subtitle',
   'navStatus',
@@ -329,15 +330,4 @@ const rows = {
   ],
 }
 
-function build(table) {
-  const out = {}
-  for (const [code, values] of Object.entries(table)) {
-    if (values.length !== SHELL_KEYS.length) {
-      throw new Error(`shell-copy.${code} has ${values.length} of ${SHELL_KEYS.length} strings`)
-    }
-    out[code] = Object.fromEntries(SHELL_KEYS.map((key, i) => [key, values[i]]))
-  }
-  return out
-}
-
-export const shellCopy = build(rows)
+export const shellCopy = assembleCopy(rows, SHELL_KEYS, 'shell-copy')

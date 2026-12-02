@@ -3,8 +3,9 @@
 // Everything here is prose. HTTP methods, paths, field names, status codes and
 // JSON samples deliberately live in ../api-content.js instead: they are machine
 // data, identical in every locale. API_KEYS is the single source of truth and
-// build() refuses a row of the wrong length so a missing translation fails at
-// import time.
+// assembleCopy() refuses a row of the wrong length so a missing translation
+// fails at import time.
+import { assembleCopy } from './assemble.js'
 export const API_KEYS = [
   'pageTitle',
   'pageSub',
@@ -1248,15 +1249,4 @@ const rows = {
   ],
 }
 
-function build(table) {
-  const out = {}
-  for (const [code, values] of Object.entries(table)) {
-    if (values.length !== API_KEYS.length) {
-      throw new Error(`api-copy.${code} has ${values.length} of ${API_KEYS.length} strings`)
-    }
-    out[code] = Object.fromEntries(API_KEYS.map((key, i) => [key, values[i]]))
-  }
-  return out
-}
-
-export const apiCopy = build(rows)
+export const apiCopy = assembleCopy(rows, API_KEYS, 'api-copy')

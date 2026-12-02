@@ -2,8 +2,9 @@
 //
 // Machine data stays untranslated: archive names, modes, conflict policies,
 // statuses, counts and byte sizes. BACKUP_KEYS is the single source of truth and
-// build() refuses a row of the wrong length, so a missing translation fails at
-// import time instead of rendering a blank label.
+// assembleCopy() refuses a row of the wrong length, so a missing translation
+// fails at import time instead of rendering a blank label.
+import { assembleCopy } from './assemble.js'
 export const BACKUP_KEYS = [
   'navBackup',
   'headTitle',
@@ -708,15 +709,4 @@ const rows = {
   ],
 }
 
-function build(table) {
-  const out = {}
-  for (const [code, values] of Object.entries(table)) {
-    if (values.length !== BACKUP_KEYS.length) {
-      throw new Error(`backup-copy.${code} has ${values.length} of ${BACKUP_KEYS.length} strings`)
-    }
-    out[code] = Object.fromEntries(BACKUP_KEYS.map((key, i) => [key, values[i]]))
-  }
-  return out
-}
-
-export const backupCopy = build(rows)
+export const backupCopy = assembleCopy(rows, BACKUP_KEYS, 'backup-copy')

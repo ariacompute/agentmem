@@ -475,7 +475,7 @@ bun x impeccable detect http://localhost:5173 > impeccable-report.txt
 bun x impeccable detect http://localhost:5173 --quiet
 ```
 
-修改控制台后需要重建内嵌产物：`cd web && bun install --frozen-lockfile && bun run build`（或 `make web`）会重写 `internal/webui/dist`；该目录已入库，因此 `go build` 与 `go test ./...` 无需 Bun、全程离线。`make web-verify` 会重建并在产物过期时失败。Go 二进制不依赖 Bun 或任何 JS 运行时。前端校验使用 Bun 内置测试运行器，离线执行且无新增依赖：`cd web && bun test`。
+修改控制台后需要重建内嵌产物：`cd web && bun install --frozen-lockfile && bun run build`（或 `make web`）会重写 `internal/webui/dist`；该目录已入库，因此 `go build` 与 `go test ./...` 无需 Bun、全程离线。`make web-verify` 会重建并在产物过期时失败。Go 二进制不依赖 Bun 或任何 JS 运行时。前端校验使用 Bun 内置测试运行器，离线执行且无新增依赖：`cd web && bun test`；`web/bunfig.toml` 把这次运行变成门禁，`web/src/**` 的行或函数覆盖率低于 100% 即失败。
 
 <div align="right">
 
@@ -634,6 +634,7 @@ make e2e E2E_ARGS='--no-gates'         # 跳过 go vet / go test / go build / ma
 | `make clean` | 清理 `bin/`（`internal/webui/dist` 是入库的构建输入，不会被清理） |
 | `make e2e` | 用户视角离线黑盒验收（见[测试](#-测试)） |
 | `make cover` | 每包语句覆盖率 100% 门禁（见 [docs/testing.md](./docs/testing.md)） |
+| `cd web && bun test` | 控制台套件 + `web/bunfig.toml` 的行/函数 100% 门禁 |
 
 `go test ./...` 无需 Postgres、网络或凭据即可通过。设置 `AGENTMEM_TEST_PG_DSN` 可启用可选的真实 PostgreSQL 集成测试。
 

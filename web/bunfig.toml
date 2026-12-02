@@ -1,0 +1,8 @@
+[test]
+# The console has no bundler and no test framework beyond Bun's runner; the
+# statement/function gate below keeps the web sources at the same 100% bar as
+# the Go packages (see docs/testing.md). Test scaffolding is not application
+# code, so it is not counted.
+coverage = true
+coverageThreshold = 1.0
+coveragePathIgnorePatterns = ["tests/**"]

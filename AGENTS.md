@@ -63,6 +63,14 @@ upward import: `internal/auth` (consumed by `handlers` / `cli`),
   exclusion list is needed; adding one requires a stated reason in
   `docs/testing.md`. New seams default to the production implementation and are
   listed there as well.
+- **The web console has the same 100% bar.** `web/bunfig.toml` turns on Bun's V8
+  coverage and fails `bun test` below 100% lines or 100% functions for
+  `web/src/**` (`tests/**` is scaffolding and excluded). Tests are `node:test`
+  plus the dependency-free fake DOM in `web/tests/helpers/dom.mjs`; view tests
+  call the exported `render*` functions and shell tests import
+  `../src/main.js?case=…` for a fresh module instance per scenario. New branches
+  need a passing and a failing case, and the coverage count lives in
+  `docs/testing.md`.
 - **OKF conformance is permissive.** Only `type` is required. Never reject a
   bundle for unknown keys, unknown types, broken links, or a missing index.
 - **Git is the only authority for bodies.** PostgreSQL stores metadata only,
@@ -191,7 +199,7 @@ make eval        # ranking metrics from testdata/eval.jsonl
 make validate    # strict validation of .env.example
 make check-boundaries  # SDK boundaries stay declarative; no inline annotations
 make check-trust-store # offline eMudhra/emSign CA fingerprint scan
-cd web && bun test  # offline node:test suites, zero extra dependencies
+cd web && bun test  # offline node:test suites + 100% line/function gate (bunfig.toml)
 cd web && bun run build  # rebuild internal/webui/dist (the embedded console)
 make web-verify  # rebuild and fail if internal/webui/dist is stale
 

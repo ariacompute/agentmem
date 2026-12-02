@@ -4,8 +4,9 @@
 // Machine data (methods, paths, status codes, JSON samples) deliberately stays
 // in ../api-content.js and is never translated. TRY_KEYS is the single source of
 // truth; each row holds one translation per key in exactly that order, and
-// build() refuses a row of the wrong length so a missing translation fails at
-// import time instead of rendering a blank label.
+// assembleCopy() refuses a row of the wrong length so a missing translation
+// fails at import time instead of rendering a blank label.
+import { assembleCopy } from './assemble.js'
 export const TRY_KEYS = [
   'tryTitle',
   'tryToken',
@@ -346,15 +347,4 @@ const rows = {
   ],
 }
 
-function build(table) {
-  const out = {}
-  for (const [code, values] of Object.entries(table)) {
-    if (values.length !== TRY_KEYS.length) {
-      throw new Error(`try-copy.${code} has ${values.length} of ${TRY_KEYS.length} strings`)
-    }
-    out[code] = Object.fromEntries(TRY_KEYS.map((key, i) => [key, values[i]]))
-  }
-  return out
-}
-
-export const tryCopy = build(rows)
+export const tryCopy = assembleCopy(rows, TRY_KEYS, 'try-copy')

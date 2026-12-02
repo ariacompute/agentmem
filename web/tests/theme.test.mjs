@@ -5,6 +5,7 @@ import {
   getTheme,
   isValidTheme,
   nextTheme,
+  onThemeChange,
   resolveTheme,
   setTheme,
 } from '../src/lib/theme.js'
@@ -67,5 +68,14 @@ describe('theme persistence', () => {
     assert.equal(stored.get(STORAGE_KEY), 'dark')
     assert.equal(dataset.theme, 'dark')
     assert.equal(getTheme(), 'dark')
+  })
+
+  it('stops notifying a listener that unsubscribed', () => {
+    const seen = []
+    const off = onThemeChange((theme) => seen.push(theme))
+    setTheme('light', false)
+    off()
+    setTheme('dark', false)
+    assert.deepEqual(seen, ['light'])
   })
 })

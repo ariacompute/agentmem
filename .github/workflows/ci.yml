@@ -80,6 +80,8 @@ jobs:
         working-directory: web
         run: |
           bun install --frozen-lockfile
+          # bunfig.toml turns coverage into a gate: web/src must stay at 100%
+          # lines and 100% functions, so a lost test fails here, not at review.
           bun test
           bun run build
       # The build output is the embedded package (`//go:embed all:dist`), so a

@@ -56,8 +56,7 @@ function table(host, captionId, caption, columns, rows, emptyText) {
     cells.forEach((cell, index) => {
       const td = el('td')
       td.dataset.label = columns[index]
-      if (cell && cell.node) td.appendChild(cell.node)
-      else td.textContent = cell === undefined || cell === null ? '-' : String(cell)
+      td.appendChild(cell)
       tr.appendChild(td)
     })
     body.appendChild(tr)
@@ -102,21 +101,19 @@ function buildArchivesCard(state, actions) {
     localized('archivesTitle'),
     [localized('nameCol'), localized('createdCol'), localized('sizeCol'), localized('bodiesCol'), ''],
     state.archives.map((record) => [
-      { node: el('span', 'mono', record.name) },
-      { node: el('span', 'mono dim', formatStamp(record.created_at)) },
-      { node: el('span', 'mono', formatBytes(record.size_bytes)) },
-      { node: el('span', 'mono', String(bodyCount(record))) },
-      {
-        node: (() => {
-          const btn = button(
-            downloading ? localized('downloadingAction') : localized('downloadAction'),
-            'btn btn-ghost compact',
-            () => actions.onDownload(record.name),
-          )
-          btn.disabled = downloading
-          return btn
-        })(),
-      },
+      el('span', 'mono', record.name),
+      el('span', 'mono dim', formatStamp(record.created_at)),
+      el('span', 'mono', formatBytes(record.size_bytes)),
+      el('span', 'mono', String(bodyCount(record))),
+      (() => {
+        const btn = button(
+          downloading ? localized('downloadingAction') : localized('downloadAction'),
+          'btn btn-ghost compact',
+          () => actions.onDownload(record.name),
+        )
+        btn.disabled = downloading
+        return btn
+      })(),
     ]),
     localized('noArchives'),
   )
@@ -279,8 +276,8 @@ function buildReportCard(state) {
     localized('actionsLogTitle'),
     ['concept_id', 'action'],
     actions.slice(0, 100).map((item) => [
-      { node: el('span', 'mono', item.concept_id) },
-      { node: el('span', 'mono dim', item.action) },
+      el('span', 'mono', item.concept_id),
+      el('span', 'mono dim', item.action),
     ]),
     localized('noActions'),
   )
