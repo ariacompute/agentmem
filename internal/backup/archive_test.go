@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"agentmem/internal/meta"
 )
@@ -134,6 +135,9 @@ func TestCreateOpenExtractRoundTrip(t *testing.T) {
 	list, err := List(dir)
 	if err != nil || len(list) != 1 || list[0].Name != rec.Name {
 		t.Fatalf("list = %+v (%v)", list, err)
+	}
+	if list[0].Counts != rec.Counts || list[0].GitHead != rec.GitHead {
+		t.Fatalf("listed record = %+v, created = %+v", list[0], rec)
 	}
 }
 
@@ -401,9 +405,26 @@ func TestCreateHashAndOutputErrors(t *testing.T) {
 			},
 		},
 		{
-			name: "stat",
+			name: "archive name",
 			run: func(t *testing.T) error {
 				setSeam(t, &statPath, func(string) (os.FileInfo, error) { return nil, boom })
+				_, err := Create(context.Background(), Deps{Meta: seededMeta(t), BundleRoot: emptyBundle(t)}, CreateOptions{Dir: t.TempDir()})
+				return err
+			},
+		},
+		{
+			name: "stat",
+			run: func(t *testing.T) error {
+				calls := 0
+				setSeam(t, &statPath, func(string) (os.FileInfo, error) {
+					// The first call is the name probe and reports a free slot;
+					// the call after publishing inspects the finished archive.
+					calls++
+					if calls == 1 {
+						return nil, os.ErrNotExist
+					}
+					return nil, boom
+				})
 				_, err := Create(context.Background(), Deps{Meta: seededMeta(t), BundleRoot: emptyBundle(t)}, CreateOptions{Dir: t.TempDir()})
 				return err
 			},
@@ -632,5 +653,50 @@ func TestTarMemberWriterFailures(t *testing.T) {
 	setSeam(t, &openPath, func(string) (*os.File, error) { return nil, boom })
 	if err := writeTarFile(&fakeTarWriter{}, Member{Name: "f", Size: 3}, path, now()); err == nil {
 		t.Fatal("open error ignored")
+	}
+}
+
+func TestCreateShiftsPastAnOccupiedMillisecond(t *testing.T) {
+	at := time.Date(2026, 12, 2, 10, 15, 0, 0, time.UTC)
+	setSeam(t, &now, func() time.Time { return at })
+	dir := t.TempDir()
+	deps := Deps{
+		BundleRoot: newBundle(t),
+		Meta:       seededMeta(t),
+		Head:       func() (string, error) { return "deadbeef", nil },
+	}
+
+	first, err := Create(context.Background(), deps, CreateOptions{Dir: dir})
+	if err != nil {
+		t.Fatalf("first create: %v", err)
+	}
+	second, err := Create(context.Background(), deps, CreateOptions{Dir: dir})
+	if err != nil {
+		t.Fatalf("second create: %v", err)
+	}
+	want := at.Add(time.Millisecond)
+	if second.Name != ArchiveName(want) || !second.CreatedAt.Equal(want) {
+		t.Fatalf("second = %+v, want name %q at %v", second, ArchiveName(want), want)
+	}
+
+	// The occupied name must still hold the first archive, intact.
+	archive, err := Open(filepath.Join(dir, first.Name))
+	if err != nil {
+		t.Fatalf("first archive was replaced: %v", err)
+	}
+	archive.Close()
+}
+
+func TestFreeArchiveNameErrors(t *testing.T) {
+	boom := errors.New("boom")
+	setSeam(t, &statPath, func(string) (os.FileInfo, error) { return nil, boom })
+	if _, _, err := freeArchiveName(t.TempDir(), time.Now()); err == nil {
+		t.Fatal("stat error ignored")
+	}
+
+	// A stat that keeps reporting an existing file exhausts the bounded search.
+	setSeam(t, &statPath, func(string) (os.FileInfo, error) { return nil, nil })
+	if _, _, err := freeArchiveName(t.TempDir(), time.Now()); !errors.Is(err, ErrArchiveExists) {
+		t.Fatalf("occupied names = %v", err)
 	}
 }

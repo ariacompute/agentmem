@@ -253,6 +253,24 @@
 - [x] 文档：`docs/e2e.md` 用例矩阵（CLI `C01`–`C53`、HTTP `H01`–`H89`）、档位数、排错目录与计数同步为 241 / `--no-gates` 235 行。
 - [x] 验收：`./scripts/e2e.sh --no-gates`（`PASS=234 FAIL=0 SKIP=1 TOTAL=235`）与全量 `make e2e`（241 条）全绿；`git diff --check` 干净。
 
+## 阶段 26 · v7 评估收口
+
+目标：关闭 `agentmem-completeness-assessment-v7.md` 的 6 项新发现与 4 条建议，不新增权限码，
+不改变 CLI `restore --in` 的路径能力，也不放宽任何 HTTP 入口。
+
+- [x] N1（P2）：`backup.List` 逐条读取归档 manifest，填充 `counts` 与 `git_head`——创建、上传、列表三个消费面对同一份归档给出同一组计数；manifest 不可读时该条按 0 列出、`git_head` 为空并记一条只含错误类型的告警，列表与 `--keep` 裁剪不失败。首成员解析抽成 `readManifestMember`，由 `Open`/`readManifest` 共用，因此「能列出的」与「能打开的」是同一批归档。
+- [x] N2（P3）：HTTP `POST /v1/backup/restore` 的 `name` 先过 `backup.ValidName` + `filepath.Base`，在任何磁盘访问之前拒绝非规范名；存在与不存在的绝对路径同答 `400 name must be a canonical archive name`，文件存在性预言机消失。`service.resolveArchive` 的路径分支只留给 CLI `restore --in`（服务层用例与文档均保留该能力）。
+- [x] N3（P3）：`.env.example` 的「23 API routes」改为 28（其余 15 处此前已同步）；`web/tests/api-content.test.mjs` 读仓库根 `.env.example` 断言与控制台端点表条数一致，下一轮加路由忘了改 `.env` 会直接红。
+- [x] N4（P3）：控制台 `/healthz` 样例的 `compute_runtimes` 改为五 runtime，与 `internal/compute/runtime.go` 的 `RuntimeNames` 和 `docs/api.md` 一致。
+- [x] N5（P3）：控制台 `POST /v1/knowledge` 请求样例删除写死的 `"owner": "system"`，服务端按认证主体缺省填充，try-it 首次写入不再吃 `write rejected`。
+- [x] N6（nit）：`content_hash` / `contract_hash` / `params_digest` 的样例从 `sha256:placeholder` 改为裸 hex 占位（`docs/api.md` 与控制台各 8 处），与 `okf.Hash` / `meta.DigestBytes` 的真实输出一致。N4/N5/N6 三条均有样例 pin 断言。
+- [x] 建议 4：`Create` 经 `freeArchiveName` 选择空闲毫秒（上限 1000 次），时间戳先截断到毫秒再命名，使文件名、manifest `created_at` 与返回的 `Record.CreatedAt` 三者相等；同毫秒创建不再覆盖已有归档。
+- [x] 测试：`readManifest` 的打开/非 gzip/空归档/首成员不符/超长/坏 JSON/格式不符七条失败分支，列表读 manifest 与损坏归档回落，handler 非规范名同答，`freeArchiveName` 的 stat 错误与尝试上限，`Create` 同毫秒顺延，均有正反用例；`TestCreateOpenExtractRoundTrip`、`TestBackupCreateListAndStatus`、`TestBackupHealthRoutes` 追加 `counts`/`git_head` 一致断言。
+- [x] e2e：`C52` 与 `H84` 断言列表的 `counts.bodies`/`git_head` 等于创建响应；`H88` 增加「存在/缺失绝对路径」两条 `400`。不新增 case ID，矩阵仍为 241 / `--no-gates` 235。
+- [x] 文档：`docs/backup.md`（HTTP/CLI 路径分工、manifest 来源、同毫秒顺延）、`docs/api.md` §10.1/§10.5、`requirements.md` §12、`docs/testing.md` web 用例数、`docs/e2e.md` 用例矩阵同步。
+- [x] 验收：`go vet ./...`、`make cover`（29 包 **8948/8948** 语句 100%）、`make e2e`（**241** 条全绿）、`cd web && bun test`（**159** 条 / 21 文件，行与函数 100%）、`bun run build` 重建 `internal/webui/dist` 且二次构建逐字节一致、`make validate`、`make check-boundaries`、`make check-trust-store`、`bun run audit`（0 命中）全绿。
+- 遗留：路由数仍是「`internal/handlers/http.go` 注释 + 控制台端点表 + `.env.example`」三处人工副本，本轮用 pin 断言锁住后两者；生成式文档需要先给 `internal/handlers` 一张可枚举的路由表，不在本轮做。
+
 ## 验收
 
 ```bash

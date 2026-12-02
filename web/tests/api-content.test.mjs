@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { describe, it } from 'node:test'
 import { LANG_CODES } from '../src/lib/languages.js'
 import { resolve } from '../src/lib/i18n.js'
@@ -193,6 +194,24 @@ describe('api-content endpoints', () => {
     assert.equal(tryMeta['POST /v1/backup/restore'].write, true)
     assert.ok(backupLines.some((line) => line.includes('migrate:run')))
     assert.ok(backupLines.some((line) => line.includes('4 GiB')))
+  })
+
+  it('keeps the samples true to what the server actually answers', () => {
+    const health = JSON.parse(endpoints.find((entry) => entry.path === '/healthz').response)
+    // Mirrors internal/compute/runtime.go: RuntimeNames is the fixed list.
+    assert.equal(health.compute_runtimes, 'bigquery,dbt,looker,postgres,python')
+
+    const put = endpoints.find((entry) => entry.method === 'POST' && entry.path === '/v1/knowledge')
+    // A private document's owner must match the caller, so the sample omits the
+    // field and lets the server default it to the authenticated subject.
+    assert.equal('owner' in JSON.parse(put.request).document, false)
+  })
+
+  it('keeps the route count in .env.example in sync with the endpoint table', () => {
+    // .env.example is the file operators copy to .env; a stale count there has
+    // drifted twice already. Pin it to the table the first test verifies.
+    const template = readFileSync(new URL('../../.env.example', import.meta.url), 'utf8')
+    assert.ok(template.includes(`${endpoints.length} API routes`), '.env.example route count')
   })
 })
 

@@ -48,6 +48,7 @@ export const errorLines = [
   '{"error": "rate limit exceeded"}',
   '{"error": "document not found or access denied"}',
   '{"error": "query is empty"}',
+  '{"error": "name must be a canonical archive name"}',
   '{"error": "method not allowed"}',
   '{"error": "node not found or access denied"}',
   '{"jsonrpc": "2.0", "id": 1, "error": {"code": -32601, "message": "method not found"}}',
@@ -119,7 +120,7 @@ export const endpoints = [
     response: `{
   "status": "ok",
   "postgres": "fake (offline)",
-  "compute_runtimes": "postgres",
+  "compute_runtimes": "bigquery,dbt,looker,postgres,python",
   "adapter:memory": "ok"
 }`,
   },
@@ -137,13 +138,12 @@ export const endpoints = [
     "description": "placeholder",
     "body": "placeholder text",
     "tags": ["example"],
-    "visibility": "private",
-    "owner": "system"
+    "visibility": "private"
   }
 }`,
     response: `{
   "concept_id": "concepts/example",
-  "content_hash": "sha256:placeholder",
+  "content_hash": "0123456789abcdef",
   "commit_sha": "0abcdef",
   "decision": {
     "targets": ["okf"],
@@ -276,8 +276,8 @@ export const endpoints = [
     response: `{
   "concept_id": "computations/example",
   "runtime": "postgres",
-  "contract_hash": "sha256:placeholder",
-  "params_digest": "sha256:placeholder",
+  "contract_hash": "0123456789abcdef",
+  "params_digest": "0123456789abcdef",
   "job_id": "job-placeholder",
   "display_allowed": true,
   "display_value": "0",
@@ -289,7 +289,7 @@ export const endpoints = [
     "fidelity": true,
     "stale": false,
     "reasons": [],
-    "contract_hash": "sha256:placeholder",
+    "contract_hash": "0123456789abcdef",
     "job_id": "job-placeholder"
   }
 }`,
@@ -307,8 +307,8 @@ export const endpoints = [
     "concept_id": "computations/example",
     "subject": "alice",
     "runtime": "postgres",
-    "contract_hash": "sha256:placeholder",
-    "params_digest": "sha256:placeholder",
+    "contract_hash": "0123456789abcdef",
+    "params_digest": "0123456789abcdef",
     "job_id": "job-placeholder",
     "verdict": "passed",
     "display_allowed": true,
@@ -371,7 +371,7 @@ export const endpoints = [
 }`,
     response: `{
   "concept_id": "metrics/example",
-  "content_hash": "sha256:placeholder",
+  "content_hash": "0123456789abcdef",
   "commit_sha": "0abcdef",
   "unchanged": false,
   "warnings": ["dangling_edge: computed_from -> tables/example"]
@@ -500,7 +500,7 @@ export const endpoints = [
 }`,
     response: `{
   "concept_id": "metrics/example",
-  "content_hash": "sha256:placeholder",
+  "content_hash": "0123456789abcdef",
   "commit_sha": "0abcdef",
   "unchanged": false,
   "warnings": []

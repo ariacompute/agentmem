@@ -12,7 +12,8 @@ agentmem-backup-20261202T101500123Z.tar.gz
 ```
 
 - 归档名固定为 `agentmem-backup-YYYYMMDDTHHMMSSmmmZ.tar.gz`（UTC，毫秒），按名称即可稳定倒序；
-  HTTP 与 CLI 都只接受这一形状，`..`、路径分隔符与绝对路径一律拒绝。
+  HTTP 入口一律只接受这一形状，`..`、路径分隔符与绝对路径一律拒绝；唯一的例外是 CLI 的
+  `restore --in`：含路径分隔符时按文件路径处理（见第 2 节）。
 - 每个成员在 `manifest.json` 中登记 `size` 与 `sha256`。`verify-backup` / 上传 /
   恢复都会按 manifest 逐成员校验：重复成员、未知成员、大小或摘要不符、超解压上限、
   路径穿越、绝对路径、反斜杠、NUL、硬链接/符号链接都会让归档被拒绝。
@@ -30,6 +31,7 @@ agentmem-backup-20261202T101500123Z.tar.gz
 
 `enabled=false` 时仍校验边界值（与 graph 一致）。目录在首次写入时创建为 `0700`。
 CLI 的 `--out` / `--dir` 只覆盖本次调用的目录，不改变 `.env`。
+同一毫秒内的第二次创建会把时间顺延到下一个空闲毫秒（最多 1000 次），不覆盖已有归档。
 
 `serve` 在启用时启动一个进程内单飞调度器：同一时刻只允许一个备份或恢复；
 `Ctrl-C` 退出时 `Stop()` 不再触发。失败只记 `slog.Warn`，不会拖垮 HTTP 服务。
@@ -62,16 +64,21 @@ agentmem verify-backup --in FILE
 | `POST /v1/backup` | `migrate:run` | 立即备份，`201` + `Record`；忙时 `409` |
 | `GET /v1/backup/archive?name=` | `audit:read` | 流式下载；名称非法 `400`，不存在 `404` |
 | `PUT /v1/backup/archive?name=` | `migrate:run` | `application/gzip` 原始上传；校验后落盘；损坏 `400`、同名 `409`、超限 `413`、类型不符 `415` |
-| `POST /v1/backup/restore` | `migrate:run` | `{name, mode, conflict, dry_run, force}`；`200` 报告；忙 `409` |
+| `POST /v1/backup/restore` | `migrate:run` | `{name, mode, conflict, dry_run, force}`；`200` 报告；忙 `409`；`name` 必须是 `AGENTMEM_BACKUP_DIR` 内的规范名 |
 
 - 下载、上传、创建与恢复都通过 `http.ResponseController` 解除全局 15s/30s 读写超时，
   否则大归档会被服务端超时截断。
 - 上传临时文件建在 `AGENTMEM_BACKUP_DIR` 内（同文件系统 `rename`），失败或校验不通过即删除；
   上限 4 GiB（`backup.MaxUploadBytes`）。归档发布后名称不可覆盖。
-- 错误正文固定：`400 backup request rejected` / `404 archive not found` /
-  `409 backup is busy or the archive already exists` / `413 archive exceeds the upload or
-  extraction limit` / `415 Content-Type must be application/gzip` / `500 internal error`。
-  日志只记 `class` 与错误类型，不回显路径或归档内容。
+- 恢复的 `name` 含路径分隔符或绝对路径一律 `400 name must be a canonical archive name`，
+  该判断发生在任何磁盘访问之前，因此存在与不存在的路径回答相同；路径能力只留给 CLI 的
+  `restore --in`（第 2 节）。
+- `GET /v1/backup` 的每条归档都从 manifest 读取 `git_head` 与 `counts`。manifest 读不出来时
+  该条按 0 计数、`git_head` 为空，并记一条只含错误类型的告警——列表与 `--keep` 裁剪继续可用。
+- 错误正文固定：`400 backup request rejected` / `400 name must be a canonical archive name` /
+  `404 archive not found` / `409 backup is busy or the archive already exists` /
+  `413 archive exceeds the upload or extraction limit` / `415 Content-Type must be application/gzip` /
+  `500 internal error`。日志只记 `class` 与错误类型，不回显路径或归档内容。
 
 控制台的 **Backup** 视图（`?view=backup`）消费同一组端点：状态卡、归档表与下载、
 立即备份、文件上传，以及带二次确认的恢复表单与报告。令牌只经 `Authorization` 发送；
@@ -154,8 +161,10 @@ agentmem graph reindex --env .env
 
 - **不加密、不签名**：归档只依赖目录/文件权限；需要跨信任域传输时由运维自行加密
   （例如 `age` / `gpg`），本服务不持有密钥。
-- **路径**：归档名先过 `backup.ValidName` 与 `filepath.Base(name) == name`；解包拒绝
-  绝对路径、`..`、反斜杠、NUL、硬链接与符号链接；恢复目标由配置决定，客户端不能指定。
+- **路径**：HTTP 的归档名（下载、上传、恢复）先过 `backup.ValidName` 与
+  `filepath.Base(name) == name`，恢复也只从 `AGENTMEM_BACKUP_DIR` 解析；CLI 的 `restore --in`
+  是唯一的路径入口。解包拒绝绝对路径、`..`、反斜杠、NUL、硬链接与符号链接；
+  恢复目标由配置决定，客户端不能指定。
 - **内容**：归档只含 bundle 与四张元数据表，不含 `.env`、DSN、令牌、审计流水、
   SQL 参数值或结果值；HTTP 响应不返回文件系统路径。
 - **并发**：只有进程内单飞。多实例共享同一 bundle/备份目录不受支持；CLI 与 `serve`

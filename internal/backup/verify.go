@@ -29,6 +29,31 @@ type Archive struct {
 	bundlePath string
 }
 
+// readManifestMember decodes and validates the manifest that every archive
+// carries as its first member. Listing and Open share it, so a listed archive is
+// exactly one this build can open.
+func readManifestMember(tr *tar.Reader) (Manifest, error) {
+	header, err := tr.Next()
+	if err != nil {
+		return Manifest{}, fmt.Errorf("%w: empty archive", ErrInvalidArchive)
+	}
+	if header.Name != memberManifest || header.Typeflag != tar.TypeReg {
+		return Manifest{}, fmt.Errorf("%w: first member must be %s", ErrInvalidArchive, memberManifest)
+	}
+	data, err := readLimited(tr, maxManifestBytes)
+	if err != nil {
+		return Manifest{}, err
+	}
+	var manifest Manifest
+	if err := decodeStrict(data, &manifest); err != nil {
+		return Manifest{}, fmt.Errorf("%w: manifest: %v", ErrInvalidArchive, err)
+	}
+	if err := validateManifest(manifest); err != nil {
+		return Manifest{}, err
+	}
+	return manifest, nil
+}
+
 // Open verifies every member, decodes the metadata and stages bundle.tar in a
 // temporary file. Callers must Close the archive.
 func Open(file string) (*Archive, error) {
@@ -43,23 +68,8 @@ func Open(file string) (*Archive, error) {
 	}
 	defer gz.Close()
 	tr := tar.NewReader(gz)
-
-	header, err := tr.Next()
+	manifest, err := readManifestMember(tr)
 	if err != nil {
-		return nil, fmt.Errorf("%w: empty archive", ErrInvalidArchive)
-	}
-	if header.Name != memberManifest || header.Typeflag != tar.TypeReg {
-		return nil, fmt.Errorf("%w: first member must be %s", ErrInvalidArchive, memberManifest)
-	}
-	manifestBytes, err := readLimited(tr, maxManifestBytes)
-	if err != nil {
-		return nil, err
-	}
-	var manifest Manifest
-	if err := decodeStrict(manifestBytes, &manifest); err != nil {
-		return nil, fmt.Errorf("%w: manifest: %v", ErrInvalidArchive, err)
-	}
-	if err := validateManifest(manifest); err != nil {
 		return nil, err
 	}
 
@@ -148,6 +158,22 @@ func Open(file string) (*Archive, error) {
 		return nil, fmt.Errorf("%w: missing member", ErrInvalidArchive)
 	}
 	return archive, nil
+}
+
+// readManifest reads just the first member of an archive. Listing must not
+// stage a multi-gigabyte bundle, so it stops as soon as the manifest is decoded.
+func readManifest(file string) (Manifest, error) {
+	f, err := openPath(file)
+	if err != nil {
+		return Manifest{}, fmt.Errorf("backup: open archive: %w", err)
+	}
+	defer f.Close()
+	gz, err := gzip.NewReader(f)
+	if err != nil {
+		return Manifest{}, fmt.Errorf("%w: gzip: %v", ErrInvalidArchive, err)
+	}
+	defer gz.Close()
+	return readManifestMember(tar.NewReader(gz))
 }
 
 // Close removes the staged bundle file.

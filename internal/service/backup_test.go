@@ -72,6 +72,9 @@ func TestBackupCreateListAndStatus(t *testing.T) {
 	if err != nil || len(list) != 1 || list[0].Name != first.Name {
 		t.Fatalf("list = %+v (%v)", list, err)
 	}
+	if list[0].Counts != first.Counts || list[0].GitHead != first.GitHead {
+		t.Fatalf("listed record = %+v, created = %+v", list[0], first)
+	}
 
 	time.Sleep(3 * time.Millisecond)
 	second := createArchive(t, svc)

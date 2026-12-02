@@ -1295,6 +1295,8 @@ a_cli_json_has created_at
 a_cli_json_has counts.bodies
 ARCHIVE_NAME="$(jget "$CLI_OUT" name)"
 ARCHIVE_PATH="$BACKUP_DIR/$ARCHIVE_NAME"
+ARCHIVE_BODIES="$(jget "$CLI_OUT" counts.bodies)"
+ARCHIVE_HEAD="$(jget "$CLI_OUT" git_head)"
 has "$ARCHIVE_NAME" 'agentmem-backup-' 'archive name'
 if [[ -f "$ARCHIVE_PATH" ]]; then ck 0 ''; else ck 1 "archive file missing: $ARCHIVE_PATH"; fi
 run_cli verify-backup --in "$ARCHIVE_PATH"
@@ -1311,6 +1313,8 @@ begin_case C52 "backups lists the archive directory, its status, and a --dir ove
 run_cli backups "${ENVARG[@]}"
 a_rc 0
 a_cli_json_eq archives.0.name "$ARCHIVE_NAME"
+a_cli_json_eq archives.0.counts.bodies "$ARCHIVE_BODIES"
+if [[ -n "$ARCHIVE_HEAD" ]]; then a_cli_json_eq archives.0.git_head "$ARCHIVE_HEAD"; fi
 a_cli_json_eq status.scheduled false
 a_cli_json_eq status.interval_ms 21600000
 a_cli_json_eq status.keep 7
@@ -2058,6 +2062,8 @@ if start_server base "$BASE_ENV" "$PORT_BASE"; then
   a_json_len_min archives 1
   a_json_eq archives.0.name "$ARCHIVE_NAME"
   a_json_has archives.0.size_bytes
+  a_json_eq archives.0.counts.bodies "$ARCHIVE_BODIES"
+  if [[ -n "$ARCHIVE_HEAD" ]]; then a_json_eq archives.0.git_head "$ARCHIVE_HEAD"; fi
   end_case
 
   begin_case H85 "backup create returns the new record"
@@ -2112,6 +2118,14 @@ if start_server base "$BASE_ENV" "$PORT_BASE"; then
   http_req POST /v1/backup/restore '{"name":"agentmem-backup-19990101T000000000Z.tar.gz"}' ''
   a_status 404
   a_json_eq error 'archive not found'
+  # Both an existing and a missing path answer the same 400, before any
+  # filesystem access: the HTTP surface is not an existence oracle.
+  http_req POST /v1/backup/restore "{\"name\":\"$ARCHIVE_PATH\",\"dry_run\":true}" ''
+  a_status 400
+  a_json_eq error 'name must be a canonical archive name'
+  http_req POST /v1/backup/restore "{\"name\":\"$WORK/definitely-not-here.tar.gz\",\"dry_run\":true}" ''
+  a_status 400
+  a_json_eq error 'name must be a canonical archive name'
   http_req POST /v1/backup/restore "{\"name\":\"$ARCHIVE_NAME\",\"mode\":\"exact\"}" ''
   a_status 400
   a_json_eq error 'backup request rejected'

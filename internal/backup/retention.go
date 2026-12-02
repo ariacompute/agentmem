@@ -3,13 +3,17 @@ package backup
 import (
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"sort"
 )
 
-// List returns the archives in dir, newest first. A missing directory is an
-// empty list: backups may never have run.
+// List returns the archives in dir, newest first, each annotated with the
+// git_head and counts recorded in its manifest. A missing directory is an empty
+// list: backups may never have run. An unreadable manifest leaves that record at
+// zero counts instead of failing the whole list, so retention and status keep
+// working; the archive itself is still refused by Open.
 func List(dir string) ([]Record, error) {
 	entries, err := readDirPath(dir)
 	if err != nil {
@@ -31,7 +35,14 @@ func List(dir string) ([]Record, error) {
 		if err != nil {
 			return nil, fmt.Errorf("backup: stat archive: %w", err)
 		}
-		out = append(out, Record{Name: entry.Name(), CreatedAt: at, SizeBytes: info.Size()})
+		rec := Record{Name: entry.Name(), CreatedAt: at, SizeBytes: info.Size()}
+		manifest, manifestErr := readManifest(filepath.Join(dir, entry.Name()))
+		if manifestErr != nil {
+			slog.Warn("backup: list manifest failed", "error_type", fmt.Sprintf("%T", manifestErr))
+		} else {
+			rec.GitHead, rec.Counts = manifest.GitHead, manifest.Counts
+		}
+		out = append(out, rec)
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Name > out[j].Name })
 	return out, nil

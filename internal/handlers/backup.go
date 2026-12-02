@@ -132,6 +132,14 @@ func handleBackupRestore(w http.ResponseWriter, r *http.Request, svc *service.Kn
 		writeError(w, http.StatusBadRequest, "name is required")
 		return
 	}
+	// The CLI may restore from an explicit path, but the HTTP surface must not:
+	// only a canonical name inside AGENTMEM_BACKUP_DIR is accepted. The check
+	// runs before any filesystem access, so a non-canonical name answers the
+	// same 400 whether or not the path exists.
+	if !canonicalArchiveName(req.Name) {
+		writeError(w, http.StatusBadRequest, "name must be a canonical archive name")
+		return
+	}
 	mode, err := backup.ParseMode(req.Mode)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, "mode must be auto, exact or merge")
@@ -153,12 +161,17 @@ func handleBackupRestore(w http.ResponseWriter, r *http.Request, svc *service.Kn
 	writeJSON(w, http.StatusOK, report)
 }
 
-// backupArchiveName validates the query name. The canonical form has no
-// separators, and the explicit Base check keeps a future format change from
-// silently widening the path surface.
+// canonicalArchiveName reports whether name is a canonical archive name with no
+// path component. The canonical form has no separators, and the explicit Base
+// check keeps a future format change from silently widening the path surface.
+func canonicalArchiveName(name string) bool {
+	return backup.ValidName(name) && filepath.Base(name) == name
+}
+
+// backupArchiveName validates the query name against the canonical shape.
 func backupArchiveName(w http.ResponseWriter, r *http.Request) (string, bool) {
 	name := r.URL.Query().Get("name")
-	if !backup.ValidName(name) || filepath.Base(name) != name {
+	if !canonicalArchiveName(name) {
 		writeError(w, http.StatusBadRequest, "name must be a canonical archive name")
 		return "", false
 	}

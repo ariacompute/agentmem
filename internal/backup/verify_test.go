@@ -617,3 +617,73 @@ func TestReadBundleEntryErrors(t *testing.T) {
 		t.Fatal("rel error ignored")
 	}
 }
+
+func TestReadManifest(t *testing.T) {
+	metaBytes, _ := json.Marshal(testState())
+	bundleBytes := makeTar(t, []tarEntry{{name: "a/b.md", typ: tar.TypeReg, data: []byte("x")}})
+
+	// Success only needs the first member; the bundle is never staged.
+	dir := t.TempDir()
+	manifest := testManifest(metaBytes, bundleBytes)
+	manifest.GitHead = "deadbeef"
+	good := buildArchive(t, dir, manifest, map[string][]byte{
+		memberMetadata: metaBytes,
+		memberBundle:   bundleBytes,
+	}, []string{memberMetadata, memberBundle})
+	got, err := readManifest(good)
+	if err != nil || got.GitHead != "deadbeef" || got.Counts != manifest.Counts {
+		t.Fatalf("manifest = %+v (%v)", got, err)
+	}
+
+	notGzip := filepath.Join(t.TempDir(), "not.tar.gz")
+	if err := os.WriteFile(notGzip, []byte("not gzip"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	empty := filepath.Join(t.TempDir(), "empty.tar.gz")
+	var emptyBuf bytes.Buffer
+	gzEmpty := gzip.NewWriter(&emptyBuf)
+	_ = gzEmpty.Close()
+	if err := os.WriteFile(empty, emptyBuf.Bytes(), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	badFirst := filepath.Join(t.TempDir(), "bad.tar.gz")
+	f, err := os.Create(badFirst)
+	if err != nil {
+		t.Fatal(err)
+	}
+	gz := gzip.NewWriter(f)
+	tw := tar.NewWriter(gz)
+	_ = writeTarBytes(tw, "x", []byte("x"), time.Now())
+	_ = tw.Close()
+	_ = gz.Close()
+	_ = f.Close()
+
+	badJSON := buildRawArchive(t, []byte("{"), nil, nil)
+	badFormatBytes, _ := json.Marshal(Manifest{Format: "other"})
+	badFormat := buildRawArchive(t, badFormatBytes, nil, nil)
+
+	for name, path := range map[string]string{
+		"missing":      filepath.Join(t.TempDir(), "missing.tar.gz"),
+		"not gzip":     notGzip,
+		"empty":        empty,
+		"first member": badFirst,
+		"bad json":     badJSON,
+		"bad format":   badFormat,
+	} {
+		if _, err := readManifest(path); err == nil {
+			t.Fatalf("%s: expected error", name)
+		}
+	}
+
+	setSeam(t, &maxManifestBytes, int64(1))
+	if _, err := readManifest(good); !errors.Is(err, ErrTooLarge) {
+		t.Fatalf("oversized manifest = %v", err)
+	}
+	setSeam(t, &maxManifestBytes, int64(1<<20))
+
+	setSeam(t, &openPath, func(string) (*os.File, error) { return nil, errors.New("boom") })
+	if _, err := readManifest(good); err == nil {
+		t.Fatal("open error ignored")
+	}
+}

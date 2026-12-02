@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -98,7 +99,13 @@ func Create(ctx context.Context, deps Deps, opts CreateOptions) (Record, error) 
 		return Record{}, err
 	}
 
-	created := now().UTC()
+	// The name only carries milliseconds, so truncate before choosing one: the
+	// manifest timestamp and the returned record must equal the parsed name.
+	created := now().UTC().Truncate(time.Millisecond)
+	name, created, err := freeArchiveName(dir, created)
+	if err != nil {
+		return Record{}, err
+	}
 	manifest := Manifest{
 		Format:        FormatName,
 		FormatVersion: FormatVersion,
@@ -115,7 +122,6 @@ func Create(ctx context.Context, deps Deps, opts CreateOptions) (Record, error) 
 		},
 	}
 
-	name := ArchiveName(created)
 	out, err := createTemp(dir, ".agentmem-backup-*")
 	if err != nil {
 		return Record{}, fmt.Errorf("backup: temp archive: %w", err)
@@ -160,6 +166,30 @@ func Create(ctx context.Context, deps Deps, opts CreateOptions) (Record, error) 
 		Name: name, CreatedAt: created, SizeBytes: info.Size(),
 		GitHead: head, Counts: manifest.Counts,
 	}, nil
+}
+
+// archiveNameAttempts bounds the search for a free millisecond. Single-flight
+// makes a collision unlikely; a thousand occupied milliseconds means the clock
+// or the directory is not what this process expects.
+const archiveNameAttempts = 1000
+
+// freeArchiveName returns the first canonical name at or after at that no file
+// occupies, together with the matching timestamp. Choosing the name from the
+// clock alone would let a second creation in the same millisecond rename over an
+// archive that is already on disk.
+func freeArchiveName(dir string, at time.Time) (string, time.Time, error) {
+	for i := 0; i < archiveNameAttempts; i++ {
+		name := ArchiveName(at)
+		_, err := statPath(filepath.Join(dir, name))
+		switch {
+		case errors.Is(err, os.ErrNotExist):
+			return name, at, nil
+		case err != nil:
+			return "", at, fmt.Errorf("backup: inspect archive name: %w", err)
+		}
+		at = at.Add(time.Millisecond)
+	}
+	return "", at, fmt.Errorf("%w: no free archive name", ErrArchiveExists)
 }
 
 // countBodies counts concept documents the same way the canonical bundle does:

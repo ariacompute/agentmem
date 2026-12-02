@@ -96,6 +96,10 @@ func TestBackupHealthRoutes(t *testing.T) {
 	if len(got.Archives) != 1 || got.Archives[0].Name != rec.Name {
 		t.Fatalf("archives = %+v", got.Archives)
 	}
+	// The list reads each manifest: counts and git_head must match creation.
+	if got.Archives[0].Counts != rec.Counts || got.Archives[0].GitHead != rec.GitHead {
+		t.Fatalf("listed record = %+v, created = %+v", got.Archives[0], rec)
+	}
 
 	// Download streams the archive with its fixed content type.
 	file := doRequest(t, http.MethodGet, srv.URL+"/v1/backup/archive?name="+rec.Name, nil, nil)
@@ -147,6 +151,26 @@ func TestBackupRouteRejections(t *testing.T) {
 				t.Fatalf("status = %d, want %d", resp.StatusCode, tc.status)
 			}
 		})
+	}
+
+	// A path is never a canonical name, and the refusal precedes any filesystem
+	// access: an existing file and a missing one answer identically, so the
+	// endpoint is not an existence oracle.
+	someFile := filepath.Join(t.TempDir(), "present.tar.gz")
+	if err := os.WriteFile(someFile, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, source := range []string{someFile, filepath.Join(t.TempDir(), name)} {
+		resp := doRequest(t, http.MethodPost, srv.URL+"/v1/backup/restore",
+			jsonBody(t, map[string]any{"name": source}),
+			map[string]string{"Content-Type": "application/json"})
+		if resp.StatusCode != http.StatusBadRequest {
+			t.Fatalf("restore %q = %d", source, resp.StatusCode)
+		}
+		body := decodeBody[map[string]string](t, resp)
+		if body["error"] != "name must be a canonical archive name" {
+			t.Fatalf("restore %q error = %q", source, body["error"])
+		}
 	}
 
 	// Restore needs a real archive for the non-empty/conflict branches.

@@ -28,10 +28,33 @@ func TestListSortsAndSkips(t *testing.T) {
 	if err != nil || len(records) != 2 || records[0].Name != neo || records[1].Name != old {
 		t.Fatalf("records = %+v (%v)", records, err)
 	}
+	// Neither file is an archive: listing must still succeed, at zero counts.
+	if records[0].GitHead != "" || records[0].Counts != (Counts{}) {
+		t.Fatalf("unreadable archive = %+v", records[0])
+	}
 
 	missing, err := List(filepath.Join(dir, "absent"))
 	if err != nil || len(missing) != 0 {
 		t.Fatalf("missing = %+v (%v)", missing, err)
+	}
+}
+
+func TestListReadsManifest(t *testing.T) {
+	dir := t.TempDir()
+	manifest := testManifest([]byte("meta"), []byte("bundle"))
+	manifest.GitHead = "deadbeef"
+	manifest.Counts = Counts{Concepts: 2, ACL: 1, Fingerprints: 3, Cursors: 4, Bodies: 2}
+	buildArchive(t, dir, manifest, map[string][]byte{
+		memberMetadata: []byte("meta"),
+		memberBundle:   []byte("bundle"),
+	}, []string{memberMetadata, memberBundle})
+
+	records, err := List(dir)
+	if err != nil || len(records) != 1 {
+		t.Fatalf("records = %+v (%v)", records, err)
+	}
+	if records[0].GitHead != manifest.GitHead || records[0].Counts != manifest.Counts {
+		t.Fatalf("record = %+v, manifest = %+v", records[0], manifest)
 	}
 }
 

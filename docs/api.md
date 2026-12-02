@@ -175,11 +175,12 @@ scope，见 [mcp.md](./mcp.md)。
 | `400` | `Content-Type` 不是 JSON | `Content-Type must be application/json` |
 | `400` | JSON 语法错误、未知字段、超过 4 MiB | `invalid JSON` |
 | `400` | 第一个值之后还有数据 | `unexpected trailing data` |
-| `400` | 必填字段缺失 | `id is required` / `query is empty` / `concept_id is required` / `concept_id and document.type are required` / `concept_id and edges are required` / `from is required` / `from and to are required` / `question is required` |
+| `400` | 必填字段缺失 | `id is required` / `query is empty` / `concept_id is required` / `concept_id and document.type are required` / `concept_id and edges are required` / `from is required` / `from and to are required` / `question is required` / `name is required` |
 | `400` | 数值越界 | `top_k is out of range` / `limit is out of range` / `numeric parameter is out of range` |
 | `400` | 方向取值非法 | `direction must be out, in or both` |
 | `400` | 写入被 ACL / 校验拒绝 | `write rejected` |
 | `400` | 迁移参数或目标非法 | `migration rejected` |
+| `400` | 备份名不是规范形状（下载/上传/恢复） | `name must be a canonical archive name` |
 | `400` | 计算契约或参数非法 | `computation rejected`（附 `envelope`） |
 | `401` | 缺少或未知令牌 | `authentication required` |
 | `403` | 缺少权限；`Origin` 不被允许 | `permission denied` / `origin not allowed` |
@@ -277,7 +278,7 @@ scope，见 [mcp.md](./mcp.md)。
 ```json
 {
   "concept_id": "concepts/example",
-  "content_hash": "sha256:placeholder",
+  "content_hash": "0123456789abcdef",
   "commit_sha": "0abcdef",
   "decision": {
     "targets": ["okf"],
@@ -472,8 +473,8 @@ scope，见 [mcp.md](./mcp.md)。
 {
   "concept_id": "computations/example",
   "runtime": "postgres",
-  "contract_hash": "sha256:placeholder",
-  "params_digest": "sha256:placeholder",
+  "contract_hash": "0123456789abcdef",
+  "params_digest": "0123456789abcdef",
   "job_id": "job-placeholder",
   "display_allowed": true,
   "display_value": "0",
@@ -485,7 +486,7 @@ scope，见 [mcp.md](./mcp.md)。
     "fidelity": true,
     "stale": false,
     "reasons": [],
-    "contract_hash": "sha256:placeholder",
+    "contract_hash": "0123456789abcdef",
     "job_id": "job-placeholder"
   }
 }
@@ -517,8 +518,8 @@ scope，见 [mcp.md](./mcp.md)。
     "concept_id": "computations/example",
     "subject": "alice",
     "runtime": "postgres",
-    "contract_hash": "sha256:placeholder",
-    "params_digest": "sha256:placeholder",
+    "contract_hash": "0123456789abcdef",
+    "params_digest": "0123456789abcdef",
     "job_id": "job-placeholder",
     "verdict": "passed",
     "display_allowed": true,
@@ -615,7 +616,7 @@ scope，见 [mcp.md](./mcp.md)。
 ```json
 {
   "concept_id": "metrics/example",
-  "content_hash": "sha256:placeholder",
+  "content_hash": "0123456789abcdef",
   "commit_sha": "0abcdef",
   "unchanged": false,
   "warnings": ["dangling_edge: computed_from -> tables/example"]
@@ -789,7 +790,7 @@ scope，见 [mcp.md](./mcp.md)。
 ```json
 {
   "concept_id": "metrics/example",
-  "content_hash": "sha256:placeholder",
+  "content_hash": "0123456789abcdef",
   "commit_sha": "0abcdef",
   "unchanged": false,
   "warnings": []
@@ -840,6 +841,8 @@ scope，见 [mcp.md](./mcp.md)。
 - `scheduled` / `interval_ms` / `keep` 是配置值；`running` 表示单飞槽被占用（创建、上传、恢复共用）；
   `last` 在本次进程内尚未跑过备份时为 `null`，否则是 `{at, status, bytes}`，`status` 为 `ok` 或 `failed`。
 - 失败只记类型：响应与日志都不含路径、归档内容或存储错误原文。
+- `git_head` 与 `counts` 来自归档 manifest；manifest 不可读时该条按 0 列出且省略 `git_head`，
+  列表本身不报错，`--keep` 裁剪也不受影响。
 - 归档目录不存在时 `archives` 为空数组，而不是错误；`archives` 只含规范名称的文件。
 
 ### 10.2 `POST /v1/backup`
@@ -879,7 +882,7 @@ Content-Disposition: attachment; filename="<name>"
 
 | 字段 | 类型 | 必填 | 默认 | 说明 |
 |---|---|---|---|---|
-| `name` | string | 是 | — | `AGENTMEM_BACKUP_DIR` 内的规范归档名；含路径分隔符时按文件路径解析（CLI 共享同一用例） |
+| `name` | string | 是 | — | `AGENTMEM_BACKUP_DIR` 内的规范归档名；HTTP 不接受路径（含分隔符一律 `400 name must be a canonical archive name`），路径能力只留给 CLI `restore --in` |
 | `mode` | string | 否 | `auto` | `auto` / `exact` / `merge` |
 | `conflict` | string | 否 | `archive` | merge 下 `archive` / `skip` / `fail` |
 | `dry_run` | bool | 否 | `false` | 只计算报告，不写正文、元数据或 Git |
@@ -915,10 +918,11 @@ Content-Disposition: attachment; filename="<name>"
 }
 ```
 
-`name` 缺失为 `400 name is required`；模式或冲突策略非法为 `400 mode must be auto, exact or merge` /
-`400 conflict must be archive, skip or fail`；归档不存在为 `404 archive not found`；归档损坏、
-非空 exact 目标未带 `force` 或元数据存储不支持备份为 `400 backup request rejected`；单飞槽被
-占用为 `409 backup is busy or the archive already exists`。
+`name` 缺失为 `400 name is required`；名称不是规范形状（`..`、路径分隔符、绝对路径）为
+`400 name must be a canonical archive name`，该判断先于任何磁盘访问；模式或冲突策略非法为
+`400 mode must be auto, exact or merge` / `400 conflict must be archive, skip or fail`；
+归档不存在为 `404 archive not found`；归档损坏、非空 exact 目标未带 `force` 或元数据存储不支持
+备份为 `400 backup request rejected`；单飞槽被占用为 `409 backup is busy or the archive already exists`。
 恢复后服务会尝试重建图投影；重建失败时 `reindex_required` 为 `true`，需要再调用
 `POST /v1/graph/index` 补齐。
 

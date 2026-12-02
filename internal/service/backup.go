@@ -171,7 +171,8 @@ func (s *KnowledgeService) BackupStatus() backup.Status {
 }
 
 // RestoreBackup applies one archive. Source is a canonical name inside the
-// configured directory or an explicit path (used by the CLI).
+// configured directory or an explicit path. Only the CLI passes a path: the
+// HTTP handler refuses a non-canonical name before calling this.
 func (s *KnowledgeService) RestoreBackup(ctx context.Context, source string, opts backup.RestoreOptions) (backup.RestoreReport, error) {
 	bs, err := s.backupStore()
 	if err != nil {
@@ -239,7 +240,9 @@ func (s *KnowledgeService) RestoreBackup(ctx context.Context, source string, opt
 }
 
 // resolveArchive maps a source to a file: a bare name must be canonical and
-// stays inside the configured directory, anything with a separator is a path.
+// stays inside the configured directory, anything with a separator is an
+// explicit path (the CLI's `restore --in`). The HTTP handler never reaches the
+// path branch: it rejects a non-canonical name first.
 func (s *KnowledgeService) resolveArchive(source string) (string, error) {
 	source = strings.TrimSpace(source)
 	if source == "" {
