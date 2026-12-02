@@ -59,14 +59,14 @@
 - 默认监听 `127.0.0.1:8080`，由 `AGENTMEM_ADDR` 覆盖；容器内通常是 `0.0.0.0:8080`。
 - API、`/healthz`、`/mcp` 与控制台共用**同一个监听器**，没有独立的版本前缀或子域名。
 - 路径大小写敏感；除 `/healthz` 外全部带 `/v1` 前缀，`/mcp` 是协议入口而非 `/v1` 资源。
-- 没有 API 版本协商头。`/v1` 前缀本身就是契约边界，见第 13 节。
+- 没有 API 版本协商头。`/v1` 前缀本身就是契约边界，见第 14 节。
 
 ### 2.2 请求体
 
 | 约定 | 行为 |
 |---|---|
 | `Content-Type` | 需要解码 JSON 的端点要求 `application/json`（允许 `charset` 等参数），否则 `400 Content-Type must be application/json` |
-| 大小上限 | 4 MiB（4 194 304 字节）。解码端点超限表现为 `400 invalid JSON`；`/mcp` 单独返回 `413 request body is too large` |
+| 大小上限 | 4 MiB（4 194 304 字节）。解码端点超限表现为 `400 invalid JSON`；`/mcp` 单独返回 `413 request body is too large`；备份上传是原始字节流，上限 4 GiB 且超限为 `413`（见第 10 节） |
 | 未知字段 | **拒绝**：`DisallowUnknownFields`，多余字段一律 `400 invalid JSON` |
 | 尾随数据 | 第一个 JSON 值之后还有内容时 `400 unexpected trailing data` |
 | 数值 | 以 `json.Number` 解码，不经过 `float64`，大整数不会被静默取整 |
@@ -79,7 +79,7 @@
 ### 2.3 响应
 
 - 一律 `application/json; charset=utf-8`，除 `GET /mcp` 与协商了 SSE 的 `POST /mcp`
-  （`text/event-stream`）。
+  （`text/event-stream`）、`GET /v1/backup/archive`（`application/gzip`）。
 - 每个 JSON 响应都带：
 
 ```
@@ -185,8 +185,12 @@ scope，见 [mcp.md](./mcp.md)。
 | `403` | 缺少权限；`Origin` 不被允许 | `permission denied` / `origin not allowed` |
 | `404` | 文档不存在或无权读取 | `document not found or access denied` |
 | `404` | 图节点不可见、图已禁用、未知路径 | `node not found or access denied` / `not found` |
+| `404` | 备份归档不存在 | `archive not found` |
 | `405` | 已知路径使用了不支持的方法 | `method not allowed` |
+| `409` | 备份单飞被占用或同名归档已存在 | `backup is busy or the archive already exists` |
 | `413` | `/mcp` 请求体超过 4 MiB | `request body is too large` |
+| `413` | 备份上传或解压超过上限 | `archive exceeds the upload or extraction limit` |
+| `415` | 备份上传不是 `application/gzip` | `Content-Type must be application/gzip` |
 | `422` | 图声明非法（类型不匹配、空 `node_type` 等） | `graph request rejected` |
 | `422` | 计算未验证通过或 runtime 未配置 | 计算 envelope（无 `display_value`） |
 | `429` | 超出每客户端令牌桶 | `rate limit exceeded` |
@@ -795,7 +799,130 @@ scope，见 [mcp.md](./mcp.md)。
 `concept_id` 为空或 `edges` 为空为 `400 concept_id and edges are required`；
 节点不可见为 `404`；类型不匹配等声明问题为 `422`。
 
-## 10. MCP 传输
+## 10. 备份与恢复
+
+备份把权威数据（OKF+Git bundle 与四张元数据表）打成可校验的 `.tar.gz`；归档格式、CLI 与运行手册见
+[backup.md](./backup.md)。五个端点共用 `AGENTMEM_BACKUP_DIR`，归档名固定为
+`agentmem-backup-YYYYMMDDTHHMMSSmmmZ.tar.gz`（UTC，毫秒），按名称即可稳定倒序。
+
+### 10.1 `GET /v1/backup`
+
+需要 `audit:read`。返回调度状态、最近一次结果与归档列表（最多 100 条）：
+
+```json
+{
+  "status": {
+    "scheduled": false,
+    "interval_ms": 21600000,
+    "keep": 7,
+    "running": false,
+    "last": null,
+    "max_upload_bytes": 4294967296
+  },
+  "archives": [
+    {
+      "name": "agentmem-backup-20261202T101500123Z.tar.gz",
+      "created_at": "2026-12-02T10:15:00.123Z",
+      "size_bytes": 20480,
+      "git_head": "0abcdef",
+      "counts": {
+        "concepts": 12,
+        "acl": 12,
+        "fingerprints": 12,
+        "cursors": 0,
+        "bodies": 12
+      }
+    }
+  ]
+}
+```
+
+- `scheduled` / `interval_ms` / `keep` 是配置值；`running` 表示单飞槽被占用（创建、上传、恢复共用）；
+  `last` 在本次进程内尚未跑过备份时为 `null`，否则是 `{at, status, bytes}`，`status` 为 `ok` 或 `failed`。
+- 失败只记类型：响应与日志都不含路径、归档内容或存储错误原文。
+- 归档目录不存在时 `archives` 为空数组，而不是错误；`archives` 只含规范名称的文件。
+
+### 10.2 `POST /v1/backup`
+
+需要 `migrate:run`。立即生成一个归档，body 被忽略；成功 `201` + 与 `archives` 元素同形的 `Record`。
+单飞槽被占用或同名归档已存在为 `409 backup is busy or the archive already exists`；
+元数据存储不支持备份（未实现 `meta.BackupStore`）为 `400 backup request rejected`。
+该请求解除服务端写超时，归档再大也不会被 30s 截断。
+
+### 10.3 `GET /v1/backup/archive?name=`
+
+需要 `audit:read`。按规范名称流式下载：
+
+```
+Content-Type: application/gzip
+Content-Disposition: attachment; filename="<name>"
+```
+
+名称不是规范形状（`..`、路径分隔符、绝对路径）为 `400 name must be a canonical archive name`；
+文件不存在为 `404 archive not found`。下载同样解除写超时。
+
+### 10.4 `PUT /v1/backup/archive?name=`
+
+需要 `migrate:run`。请求体是原始 `application/gzip` 字节，先按 manifest 逐成员校验再以同一名称落盘：
+
+| 结果 | 条件 |
+|---|---|
+| `201` + `Record` | 校验通过并发布，名称不可覆盖 |
+| `400 backup request rejected` | 归档损坏、成员重复/未知、摘要或大小不符、路径穿越等 |
+| `409 backup is busy or the archive already exists` | 同名已存在，或已有写操作在跑 |
+| `413 archive exceeds the upload or extraction limit` | 超过 4 GiB 上传上限或 16 GiB 解压上限 |
+| `415 Content-Type must be application/gzip` | 媒体类型不符 |
+
+### 10.5 `POST /v1/backup/restore`
+
+需要 `migrate:run`。请求体：
+
+| 字段 | 类型 | 必填 | 默认 | 说明 |
+|---|---|---|---|---|
+| `name` | string | 是 | — | `AGENTMEM_BACKUP_DIR` 内的规范归档名；含路径分隔符时按文件路径解析（CLI 共享同一用例） |
+| `mode` | string | 否 | `auto` | `auto` / `exact` / `merge` |
+| `conflict` | string | 否 | `archive` | merge 下 `archive` / `skip` / `fail` |
+| `dry_run` | bool | 否 | `false` | 只计算报告，不写正文、元数据或 Git |
+| `force` | bool | 否 | `false` | exact 模式下允许替换非空目标 |
+
+```json
+{
+  "name": "agentmem-backup-20261202T101500123Z.tar.gz",
+  "mode": "merge",
+  "conflict": "archive",
+  "dry_run": true
+}
+```
+
+成功 `200`：
+
+```json
+{
+  "mode": "merge",
+  "dry_run": true,
+  "source": {
+    "created_at": "2026-12-02T10:15:00.123Z",
+    "git_head": "0abcdef",
+    "counts": { "concepts": 12, "acl": 12, "fingerprints": 12, "cursors": 0, "bodies": 12 }
+  },
+  "applied": 12,
+  "skipped": 0,
+  "conflicts": 0,
+  "mismatched": 0,
+  "metadata": { "concepts": 12, "acl": 12, "fingerprints": 12, "cursors": 0 },
+  "actions": [{ "concept_id": "metrics/example", "action": "applied" }],
+  "reindex_required": true
+}
+```
+
+`name` 缺失为 `400 name is required`；模式或冲突策略非法为 `400 mode must be auto, exact or merge` /
+`400 conflict must be archive, skip or fail`；归档不存在为 `404 archive not found`；归档损坏、
+非空 exact 目标未带 `force` 或元数据存储不支持备份为 `400 backup request rejected`；单飞槽被
+占用为 `409 backup is busy or the archive already exists`。
+恢复后服务会尝试重建图投影；重建失败时 `reindex_required` 为 `true`，需要再调用
+`POST /v1/graph/index` 补齐。
+
+## 11. MCP 传输
 
 `/mcp` 是 Streamable HTTP 上的 JSON-RPC 2.0，和 `agentmem mcp`（stdio）共用同一个协议内核、
 同一份工具表与同一套 service 调用。三个方法的权限都是 `knowledge:read`，工具级 scope 另行校验。
@@ -821,7 +948,7 @@ DELETE /mcp                        -> 204（关闭会话与事件流）
 
 完整工具清单、JSON-RPC 错误码表与客户端配置见 [mcp.md](./mcp.md)。
 
-## 11. 环境变量（影响 HTTP 面）
+## 12. 环境变量（影响 HTTP 面）
 
 | 变量 | 默认 | 作用 |
 |---|---|---|
@@ -838,12 +965,14 @@ DELETE /mcp                        -> 204（关闭会话与事件流）
 | `AGENTMEM_GRAPH_RRF_K` | `60` | 融合常数 |
 | `AGENTMEM_COMPUTE_TIMEOUT_MS` / `AGENTMEM_COMPUTE_MAX_ROWS` | `5000` / `100` | 计算执行边界 |
 | `AGENTMEM_MCP_WRITE` / `_SESSION_TTL_MS` / `_MAX_SESSIONS` | `false` / `1800000` / `128` | MCP 写工具与会话表 |
+| `AGENTMEM_BACKUP_ENABLED` / `_INTERVAL_MS` / `_KEEP` | `false` / `21600000` / `7` | `serve` 的定时备份、间隔（60 000–604 800 000 ms）与保留份数（1–365） |
+| `AGENTMEM_BACKUP_DIR` | `./data/backups` | 归档目录，不得位于 `git.root` 内；首次写入创建为 `0700` |
 
 `AGENTMEM_MODE=production` 时，缺鉴权、无令牌、DSN 带 `sslmode=disable`，或配置了出向端点却没有
 `AGENTMEM_EGRESS_ALLOWED_HOSTS`，进程拒绝启动。完整清单见 `.env.example` 与
 [security.md](./security.md)。
 
-## 12. 快速上手
+## 13. 快速上手
 
 ```bash
 # 健康检查（公开）
@@ -868,6 +997,10 @@ curl -s -X POST http://127.0.0.1:8080/v1/query \
 # 图统计
 curl -s http://127.0.0.1:8080/v1/graph -H 'Authorization: Bearer <token>'
 
+# 备份状态与立即备份
+curl -s http://127.0.0.1:8080/v1/backup -H 'Authorization: Bearer <token>'
+curl -s -X POST http://127.0.0.1:8080/v1/backup -H 'Authorization: Bearer <token>'
+
 # MCP tools/list
 curl -s -X POST http://127.0.0.1:8080/mcp \
   -H 'Authorization: Bearer <token>' \
@@ -876,7 +1009,7 @@ curl -s -X POST http://127.0.0.1:8080/mcp \
   -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'
 ```
 
-## 13. 兼容性与变更规则
+## 14. 兼容性与变更规则
 
 - **`/v1` 是硬边界**：新增能力进 `/v2` 或新路径，不改变既有路径的语义。
 - **未知字段一律拒绝**：客户端多发字段会 `400`，因此服务端新增请求字段属于**向后不兼容**变更，
