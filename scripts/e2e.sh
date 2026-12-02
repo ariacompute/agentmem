@@ -420,7 +420,7 @@ trap 'exit 143' TERM
 PORTS="$(python3 -c '
 import socket
 socks = []
-for _ in range(12):
+for _ in range(13):
     s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     s.bind(("127.0.0.1", 0))
     socks.append(s)
@@ -428,7 +428,7 @@ print(" ".join(str(s.getsockname()[1]) for s in socks))
 ')" || { echo "error: cannot allocate local ports" >&2; exit 2; }
 read -r PORT_BASE PORT_AUTH PORT_RATE PORT_SIDE PORT_CONSOLE PORT_GRAPH_OFF \
   PORT_ONTOLOGY PORT_REMOTE PORT_ENGINE PORT_MCP_CAP \
-  PORT_FALLBACK PORT_UNREACHABLE <<< "$PORTS"
+  PORT_FALLBACK PORT_UNREACHABLE PORT_BACKUP <<< "$PORTS"
 
 BASE_ENV="$WORK/base.env"
 AUTH_ENV="$WORK/auth.env"
@@ -525,6 +525,17 @@ make_env "$AUTH_ENV" "$PORT_AUTH" 100000 1000000 \
   'AGENTMEM_MCP_WRITE=true' \
   "AGENTMEM_BACKUP_DIR=$WORK/backups"
 make_env "$RATE_ENV" "$PORT_RATE" 1 5
+
+# Scheduled-backup profile: serve owns the loop, so the observable surface is
+# the policy it reports plus the manual path (the first tick waits a full
+# interval and the minimum interval is 60s, so no run is awaited here).
+SCHED_ENV="$WORK/scheduler.env"
+SCHED_BACKUP_DIR="$WORK/scheduler-backups"
+make_env "$SCHED_ENV" "$PORT_BACKUP" 100000 1000000 \
+  'AGENTMEM_BACKUP_ENABLED=true' \
+  'AGENTMEM_BACKUP_INTERVAL_MS=60000' \
+  'AGENTMEM_BACKUP_KEEP=2' \
+  "AGENTMEM_BACKUP_DIR=$SCHED_BACKUP_DIR"
 
 # Backup profiles: one empty root for exact restore, one with a competing body
 # for merge conflict policy. Both read archives from the shared backup dir.
@@ -1294,6 +1305,55 @@ a_cli_json_eq manifest.format_version 1
 a_cli_json_eq manifest.members.0.name metadata.json
 a_cli_json_eq manifest.members.1.name bundle.tar
 a_cli_json_len_min manifest.members 2
+end_case
+
+begin_case C52 "backups lists the archive directory, its status, and a --dir override"
+run_cli backups "${ENVARG[@]}"
+a_rc 0
+a_cli_json_eq archives.0.name "$ARCHIVE_NAME"
+a_cli_json_eq status.scheduled false
+a_cli_json_eq status.interval_ms 21600000
+a_cli_json_eq status.keep 7
+a_cli_json_eq status.running false
+a_cli_json_eq status.last null
+mkdir -p "$WORK/alt-backups"
+cp "$ARCHIVE_PATH" "$WORK/alt-backups/"
+run_cli backups "${ENVARG[@]}" --dir "$WORK/alt-backups"
+a_rc 0
+eq "$(jlen "$CLI_OUT" archives)" 1 'archives under the override directory'
+a_cli_json_eq archives.0.name "$ARCHIVE_NAME"
+run_cli backups "${ENVARG[@]}" --dir "$WORK/never-created"
+a_rc 0
+eq "$(jlen "$CLI_OUT" archives)" 0 'a directory that never existed lists no archives'
+run_cli backups --bogus
+a_rc 1
+a_cli_err 'flag provided but not defined'
+end_case
+
+begin_case C53 "backup --keep prunes the oldest archives and backups stays newest first"
+KEEP_DIR="$WORK/keep-backups"
+mkdir -p "$KEEP_DIR"
+run_cli backup "${ENVARG[@]}" --out "$KEEP_DIR" --keep 2
+a_rc 0
+KEEP_OLDEST="$(jget "$CLI_OUT" name)"
+sleep 0.05
+run_cli backup "${ENVARG[@]}" --out "$KEEP_DIR" --keep 2
+a_rc 0
+KEEP_MIDDLE="$(jget "$CLI_OUT" name)"
+sleep 0.05
+run_cli backup "${ENVARG[@]}" --out "$KEEP_DIR" --keep 2
+a_rc 0
+KEEP_NEWEST="$(jget "$CLI_OUT" name)"
+KEPT=()
+for f in "$KEEP_DIR"/agentmem-backup-*.tar.gz; do
+  if [[ -e "$f" ]]; then KEPT+=("$f"); fi
+done
+eq "${#KEPT[@]}" 2 'archives retained by --keep'
+if [[ -f "$KEEP_DIR/$KEEP_OLDEST" ]]; then ck 1 'the oldest archive must be pruned'; else ck 0 ''; fi
+run_cli backups "${ENVARG[@]}" --dir "$KEEP_DIR"
+a_rc 0
+a_cli_json_eq archives.0.name "$KEEP_NEWEST"
+a_cli_json_eq archives.1.name "$KEEP_MIDDLE"
 end_case
 
 begin_case C48 "verify-backup rejects a tampered archive"
@@ -2454,6 +2514,35 @@ else
 fi
 stop_server
 unset GRAPH_ENGINE_TOKEN
+
+# ===========================================================================
+section "3f. Scheduled backups (AGENTMEM_BACKUP_ENABLED=true)"
+# ===========================================================================
+if start_server backup-scheduler "$SCHED_ENV" "$PORT_BACKUP"; then
+  begin_case H89 "serve accepts the enabled profile and reports the scheduling policy"
+  http_req GET /v1/backup ''
+  a_status 200
+  a_json_eq status.scheduled true
+  a_json_eq status.interval_ms 60000
+  a_json_eq status.keep 2
+  a_json_eq status.running false
+  a_json_eq status.last null
+  eq "$(jlen "$BODY" archives)" 0 'no archive before the first interval elapses'
+  http_req POST /v1/backup '{}'
+  a_status 201
+  SCHED_NAME="$(jget "$BODY" name)"
+  has "$SCHED_NAME" 'agentmem-backup-' 'archive name'
+  if [[ -f "$SCHED_BACKUP_DIR/$SCHED_NAME" ]]; then ck 0 ''; else ck 1 "archive missing: $SCHED_BACKUP_DIR/$SCHED_NAME"; fi
+  http_req GET /v1/backup ''
+  a_status 200
+  a_json_eq status.last.status ok
+  ge "$(jget "$BODY" status.last.bytes)" 1 'recorded archive size'
+  a_json_eq archives.0.name "$SCHED_NAME"
+  end_case
+else
+  fail_case H89 "scheduled-backup profile" "service failed to start: $(head -c 200 "$WORK/serve-backup-scheduler.log" | tr '\n' ' ')"
+fi
+stop_server
 
 # ===========================================================================
 section "4. Authentication, permission matrix, and identity security (auth-enabled profile)"

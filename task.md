@@ -243,6 +243,16 @@
 - [x] 文档：`docs/testing.md` 新增第 7 节（口径、用例形态、断言质量）；`requirements.md` 验收线与测试清单、中英 README、`AGENTS.md` 同步。
 - [x] 验收：`cd web && bun test` 行/函数 100%（rc=0）；`bun run build` 重建 `internal/webui/dist`；`bun run audit` 0 命中；`make cover` 仍为 29 个包 8916/8916。
 
+## 阶段 25 · e2e 备份面补全
+
+目标：把备份功能里「只有 CLI 列表和调度开关没被黑盒触碰」的两块补齐，让 `backups` 命令、`--keep` 裁剪与
+`AGENTMEM_BACKUP_ENABLED=true` 的 `serve` 档位都进验收矩阵。
+
+- [x] CLI：`C52` 覆盖 `backups` 列表（`archives` 与 `status` 字段、`--dir` 覆盖、从未存在的目录返回空列表、未知 flag 退出码 1）；`C53` 用 `backup --out … --keep 2` 连做三次，断言只留最新两份、最旧被裁剪、列表保持新→旧。
+- [x] 服务档位：新增第十个档位 `backup-scheduler`（`AGENTMEM_BACKUP_ENABLED=true`、间隔 `60000`、保留 `2`、独立归档目录）与 `H89`，断言状态按配置报告 `scheduled`/`interval_ms`/`keep`、首轮间隔未到 `last` 为 `null` 且无归档，手动创建后归档落在配置目录且 `status.last` 记录成功与字节数。
+- [x] 文档：`docs/e2e.md` 用例矩阵（CLI `C01`–`C53`、HTTP `H01`–`H89`）、档位数、排错目录与计数同步为 241 / `--no-gates` 235 行。
+- [x] 验收：`./scripts/e2e.sh --no-gates`（`PASS=234 FAIL=0 SKIP=1 TOTAL=235`）与全量 `make e2e`（241 条）全绿；`git diff --check` 干净。
+
 ## 验收
 
 ```bash
