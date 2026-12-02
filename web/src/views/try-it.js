@@ -13,6 +13,7 @@ import {
   buildRequest,
   formatBody,
   formatDuration,
+  isRaw,
   isWrite,
   needsConfirm,
   readToken,
@@ -54,6 +55,7 @@ export function buildTryIt(ep, meta, draft = {}, onDraft = () => {}) {
     confirmed: Boolean(draft.confirmed),
   }
   const write = isWrite(meta)
+  const raw = isRaw(meta)
   const inputs = []
   let pending = false
 
@@ -96,6 +98,11 @@ export function buildTryIt(ep, meta, draft = {}, onDraft = () => {}) {
     warn.appendChild(el('span', 'try-write-prefix', 'WRITE'))
     warn.appendChild(el('span', null, t('tryit', 'tryWriteWarn')))
     request.appendChild(warn)
+  }
+  if (raw) {
+    // A binary body (or a binary response) cannot be exercised from this JSON
+    // panel; the backup view owns those transfers instead.
+    request.appendChild(el('p', 'note try-hint', t('tryit', 'tryRawNote')))
   }
 
   const queryKeys = Object.keys((meta && meta.query) || {})
@@ -185,9 +192,12 @@ export function buildTryIt(ep, meta, draft = {}, onDraft = () => {}) {
   }
 
   function refreshSend() {
-    const blocked = pending || needsConfirm(meta, state.confirmed)
+    const blocked = pending || raw || needsConfirm(meta, state.confirmed)
     send.disabled = blocked
-    send.setAttribute('title', blocked && !pending ? t('tryit', 'tryConfirmWrite') : '')
+    send.setAttribute(
+      'title',
+      blocked && !pending ? t('tryit', raw ? 'tryRawNote' : 'tryConfirmWrite') : '',
+    )
   }
 
   function clearOut() {
@@ -250,7 +260,7 @@ export function buildTryIt(ep, meta, draft = {}, onDraft = () => {}) {
   }
 
   async function run() {
-    if (pending || needsConfirm(meta, state.confirmed)) return
+    if (pending || raw || needsConfirm(meta, state.confirmed)) return
     push()
     pending = true
     send.textContent = t('tryit', 'trySending')

@@ -49,6 +49,34 @@ data/bundle/
 | `graph_edges` | `(from_id, to_id, edge_type)` PK, `to_id` (idx), `edge_type` (idx), `origin`, `evidence` | 有类型的邻接索引（含派生边来源标注） |
 | `concept_vectors`（可选） | `embedding vector(1536)` | pgvector 投影 |
 
+## 备份快照边界
+
+备份归档（[backup.md](backup.md)）只包含**权威数据**：OKF+Git bundle 的完整目录（含 `.git`
+历史）与四张结构化状态表。其余表都是可重建投影或审计流水，不进入归档：
+
+| 表 | 是否进归档 | 原因 |
+|---|---|---|
+| `concepts_meta` | 是 | 正文与状态关联；含 `content_hash` / `visibility` / `owner` |
+| `acl` | 是 | 显式授权是运行时校验权威，不能靠正文 frontmatter 重建 |
+| `engine_fingerprints` | 是 | embedding 身份；恢复后据此判断投影是否漂移 |
+| `migration_cursors` | 是 | 断点续跑状态，恢复后继续迁移不重复处理 |
+| `schema_migrations` | 否 | 由目标实例自己的 `Migrate` 管理，不跨实例替换 |
+| `projections` | 否 | RAG 投影对账，恢复后 `migrate` 重建 |
+| `graph_nodes` / `graph_edges` | 否 | 图邻接索引，恢复后 `graph reindex` 重建 |
+| `concept_vectors` | 否 | pgvector 投影，随 embedding 重建 |
+| `decisions` / `computation_runs` | 否 | 审计流水保留目标实例自身历史，不做跨实例搬运 |
+
+`meta.BackupState` 与 `BackupStore` 端口（`internal/meta/backup.go`）是唯一的导出/导入入口：
+`PostgresStore` 在只读事务内按确定性顺序导出、在写事务内批量 upsert（`Replace=true` 先删这四张表，
+**不碰审计表**）；`FakeStore` 合并或替换对应的 map，保留投影、图与审计数据。`FileFakeStore` 的
+`Close()` 仍负责把状态落盘到 `data/meta.fake.json`。`gorm` 依旧只出现在 `internal/meta`，
+端口签名不含 `*gorm.DB`。
+
+恢复分两种模式：`exact` 整目录换入后 `Replace:true` 导入四张表；`merge` 的概念正文走
+`OKFStore.Put` 重新序列化并单独提交，只导入 ACL/指纹/游标。导出与 bundle 快照不共享事务，
+因此 `exact` 会逐个比对 `concepts_meta.content_hash` 与正文并报告 `mismatched`——正文是权威，
+不自动改写。详见 [backup.md](backup.md)。
+
 ## 迁移
 
 - `internal/meta/migrations/001_init.sql`：基础设施表，幂等 `IF NOT EXISTS`。

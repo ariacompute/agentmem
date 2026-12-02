@@ -356,6 +356,10 @@ a_cli_json_len_min() {
   local n; n="$(jlen "$CLI_OUT" "$1")"
   if [[ "$n" =~ ^[0-9]+$ ]] && [[ "$n" -ge "$2" ]]; then ck 0 ""; else ck 1 "CLI JSON $1 length expected >=$2, got $n"; fi
 }
+a_cli_json_ge() {
+  local n; n="$(jget "$CLI_OUT" "$1")"
+  if [[ "$n" =~ ^[0-9]+$ ]] && [[ "$n" -ge "$2" ]]; then ck 0 ""; else ck 1 "CLI JSON $1 expected >=$2, got $n"; fi
+}
 a_cli_json_contains() { jcontains "$CLI_OUT" "$1" "$2"; ck $? "CLI JSON $1 does not contain '$2'"; }
 
 # --- Server management -------------------------------------------------------
@@ -460,6 +464,25 @@ bad_env() { # NAME [LINE...]; write only required keys, the rest fall back to De
   } > "$WORK/bad-$name.env"
 }
 
+# make_root_env writes a minimal profile for a different bundle root, so a
+# restore into an empty target cannot share the fake snapshot of the base root
+# (the snapshot lives next to git.root, in the same parent directory).
+make_root_env() { # FILE ROOT
+  local out="$1" root="$2"
+  mkdir -p "$root"
+  {
+    printf 'AGENTMEM_ADDR=127.0.0.1:%s\n' "$PORT_BASE"
+    printf 'AGENTMEM_MODE=dev\n'
+    printf 'AGENTMEM_GIT_ROOT=%s/bundle\n' "$root"
+    printf 'AGENTMEM_GIT_AUTHOR_NAME=agentmem-e2e\n'
+    printf 'AGENTMEM_GIT_AUTHOR_EMAIL=e2e@localhost\n'
+    printf 'AGENTMEM_PG_DSN=\n'
+    printf 'AGENTMEM_BACKUP_DIR=%s\n' "$WORK/backups"
+    printf 'AGENTMEM_ACL_DEFAULT_OWNER=system\n'
+    printf 'AGENTMEM_ACL_DEFAULT_VISIBILITY=private\n'
+  } > "$out"
+}
+
 digest() { printf '%s' "$1" | sha256sum | awk '{print $1}'; }
 
 STAMP="$RANDOM$RANDOM$$"
@@ -493,13 +516,25 @@ REMOTE_AUTH_JSON='[{"token_sha256":"'"$(digest "$TOK_ENGINE")"'","subject":"alic
 REMOTE_AUTH_JSON+='"scopes":["knowledge:read","graph:write","migrate:run"]}]'
 PROD_DSN='postgres://e2e:placeholder@db.example.test:5432/agentmem?sslmode=require'
 
-make_env "$BASE_ENV" "$PORT_BASE" 100000 1000000
+make_env "$BASE_ENV" "$PORT_BASE" 100000 1000000 \
+  "AGENTMEM_BACKUP_DIR=$WORK/backups"
 make_env "$AUTH_ENV" "$PORT_AUTH" 100000 1000000 \
   'AGENTMEM_AUTH_ENABLED=true' \
   "AGENTMEM_AUTH_TOKENS='$AUTH_JSON'" \
   'AGENTMEM_ALLOWED_ORIGINS=https://console.example.test' \
-  'AGENTMEM_MCP_WRITE=true'
+  'AGENTMEM_MCP_WRITE=true' \
+  "AGENTMEM_BACKUP_DIR=$WORK/backups"
 make_env "$RATE_ENV" "$PORT_RATE" 1 5
+
+# Backup profiles: one empty root for exact restore, one with a competing body
+# for merge conflict policy. Both read archives from the shared backup dir.
+BACKUP_DIR="$WORK/backups"
+RESTORE_ENV="$WORK/restore.env"
+MERGE_ENV="$WORK/merge.env"
+make_root_env "$RESTORE_ENV" "$WORK/restore-root"
+make_root_env "$MERGE_ENV" "$WORK/merge-root"
+ARCHIVE_NAME=""
+ARCHIVE_PATH=""
 
 # Compute-plane sidecar config: the python runtime goes through a CLI child process and a local HTTP loopback stub.
 SIDECAR_ENV="$WORK/sidecar-cli.env"
@@ -810,6 +845,21 @@ begin_case F28 "an out-of-range MCP session cap is rejected"
 run_cli validate --env "$WORK/bad-mcp-sessions.env"
 a_rc 1
 a_cli_err 'mcp.max_sessions must be 1..4096'
+end_case
+
+bad_env backup-interval 'AGENTMEM_BACKUP_INTERVAL_MS=1000'
+begin_case F29 "backup bounds and the bundle boundary are validated"
+run_cli validate --env "$WORK/bad-backup-interval.env"
+a_rc 1
+a_cli_err 'backup.interval_ms must be 60000..604800000'
+bad_env backup-keep 'AGENTMEM_BACKUP_KEEP=0'
+run_cli validate --env "$WORK/bad-backup-keep.env"
+a_rc 1
+a_cli_err 'backup.keep must be 1..365'
+bad_env backup-inside 'AGENTMEM_BACKUP_DIR='"$WORK/bundle/backups"
+run_cli validate --env "$WORK/bad-backup-inside.env"
+a_rc 1
+a_cli_err 'backup.dir must not be inside git.root'
 end_case
 
 # ===========================================================================
@@ -1224,6 +1274,119 @@ eq "$(wc -l < "$CLI_OUT" | tr -d ' ')" 1 'one frame per batch'
 a_cli_out '{"jsonrpc":"2.0","id":1,"result":{}}'
 a_cli_out '"id":2'
 a_cli_out 'search_terms'
+end_case
+
+begin_case C47 "backup writes a verifiable archive with a manifest"
+run_cli backup "${ENVARG[@]}" --out "$BACKUP_DIR" --keep 3
+a_rc 0
+a_cli_json_has name
+a_cli_json_has created_at
+a_cli_json_has counts.bodies
+ARCHIVE_NAME="$(jget "$CLI_OUT" name)"
+ARCHIVE_PATH="$BACKUP_DIR/$ARCHIVE_NAME"
+has "$ARCHIVE_NAME" 'agentmem-backup-' 'archive name'
+if [[ -f "$ARCHIVE_PATH" ]]; then ck 0 ''; else ck 1 "archive file missing: $ARCHIVE_PATH"; fi
+run_cli verify-backup --in "$ARCHIVE_PATH"
+a_rc 0
+a_cli_json_eq valid true
+a_cli_json_eq manifest.format agentmem-backup
+a_cli_json_eq manifest.format_version 1
+a_cli_json_eq manifest.members.0.name metadata.json
+a_cli_json_eq manifest.members.1.name bundle.tar
+a_cli_json_len_min manifest.members 2
+end_case
+
+begin_case C48 "verify-backup rejects a tampered archive"
+cp "$ARCHIVE_PATH" "$WORK/tampered.tar.gz"
+python3 - "$WORK/tampered.tar.gz" <<'PY'
+import io
+import os
+import sys
+import tarfile
+
+path = sys.argv[1]
+with tarfile.open(path, "r:gz") as src:
+    items = [(m, src.extractfile(m).read()) for m in src.getmembers()]
+tmp = path + ".new"
+with tarfile.open(tmp, "w:gz") as dst:
+    for member, data in items:
+        if member.name == "metadata.json":
+            data += b"\n"
+        info = tarfile.TarInfo(member.name)
+        info.size = len(data)
+        info.mode = member.mode
+        info.mtime = member.mtime
+        dst.addfile(info, io.BytesIO(data))
+os.replace(tmp, path)
+PY
+run_cli verify-backup --in "$WORK/tampered.tar.gz"
+a_rc 1
+a_cli_err 'invalid archive'
+end_case
+
+begin_case C49 "restore --mode exact rebuilds an empty target and keeps Git history"
+run_cli restore --env "$RESTORE_ENV" --in "$ARCHIVE_PATH" --mode exact
+a_rc 0
+a_cli_json_eq mode exact
+a_cli_json_eq dry_run false
+a_cli_json_ge applied 1
+a_cli_json_eq mismatched 0
+run_cli concepts --env "$RESTORE_ENV"
+a_rc 0
+a_cli_json_contains '' metrics/gross-margin
+if grep -q 'Gross Margin' "$WORK/restore-root/bundle/metrics/gross-margin.md" 2>/dev/null; then
+  ck 0 ''
+else
+  ck 1 'restored body is missing'
+fi
+if [[ -d "$WORK/restore-root/bundle/.git" ]]; then ck 0 ''; else ck 1 'restored .git is missing'; fi
+if command -v git >/dev/null 2>&1; then
+  ge "$(git -C "$WORK/restore-root/bundle" rev-list --count HEAD 2>/dev/null || echo 0)" 1 'restored Git history'
+fi
+end_case
+
+begin_case C50 "merge is archive-wins by default and dry-run writes nothing"
+run_cli put --env "$MERGE_ENV" --id metrics/gross-margin --subject system \
+  --type Metric --title 'Local margin' --body '# Local marker' --visibility public
+a_rc 0
+run_cli restore --env "$MERGE_ENV" --in "$ARCHIVE_PATH" --mode merge --conflict archive --dry-run
+a_rc 0
+a_cli_json_eq mode merge
+a_cli_json_eq dry_run true
+a_cli_json_ge conflicts 1
+if grep -q 'Local marker' "$WORK/merge-root/bundle/metrics/gross-margin.md"; then
+  ck 0 ''
+else
+  ck 1 'dry-run must not rewrite the target body'
+fi
+run_cli restore --env "$MERGE_ENV" --in "$ARCHIVE_PATH" --mode merge
+a_rc 0
+a_cli_json_eq dry_run false
+a_cli_json_ge applied 1
+if grep -q 'Local marker' "$WORK/merge-root/bundle/metrics/gross-margin.md"; then
+  ck 1 'archive-wins must replace the conflicting body'
+else
+  ck 0 ''
+fi
+has "$(cat "$WORK/merge-root/bundle/metrics/gross-margin.md")" 'Gross Margin' 'restored body'
+end_case
+
+begin_case C51 "restore rejects missing archives, bad modes and a non-empty exact target"
+run_cli restore "${ENVARG[@]}" --in agentmem-backup-19990101T000000000Z.tar.gz --mode exact
+a_rc 1
+a_cli_err 'no such file'
+run_cli restore "${ENVARG[@]}" --in "$WORK/nope.tar.gz" --mode exact
+a_rc 1
+a_cli_err 'no such file'
+run_cli restore "${ENVARG[@]}" --in "$ARCHIVE_PATH" --mode exact
+a_rc 1
+a_cli_err 'restore target is not empty'
+run_cli restore "${ENVARG[@]}" --in "$ARCHIVE_PATH" --mode bogus
+a_rc 1
+a_cli_err 'mode'
+run_cli verify-backup --in "$WORK/nope.tar.gz"
+a_rc 1
+a_cli_err 'no such file'
 end_case
 
 section "3. All HTTP API routes (auth-disabled profile)"
@@ -1827,6 +1990,73 @@ if start_server base "$BASE_ENV" "$PORT_BASE"; then
   a_json_eq error 'direction must be out, in or both'
   end_case
 
+  begin_case H84 "backup status lists archives and its scheduler defaults"
+  http_req GET /v1/backup ''
+  a_status 200
+  a_json_eq status.scheduled false
+  a_json_eq status.max_upload_bytes 4294967296
+  a_json_len_min archives 1
+  a_json_eq archives.0.name "$ARCHIVE_NAME"
+  a_json_has archives.0.size_bytes
+  end_case
+
+  begin_case H85 "backup create returns the new record"
+  http_req POST /v1/backup '{}'
+  a_status 201
+  a_json_has name
+  a_json_has counts.bodies
+  if [[ -f "$BACKUP_DIR/$(jget "$BODY" name)" ]]; then ck 0 ''; else ck 1 'created archive is missing on disk'; fi
+  end_case
+
+  begin_case H86 "backup download serves the archive and rejects traversal or a missing name"
+  http_req GET "/v1/backup/archive?name=$ARCHIVE_NAME" ''
+  a_status 200
+  a_header Content-Type application/gzip
+  a_header Content-Disposition "$ARCHIVE_NAME"
+  ge "$(wc -c < "$BODY" | tr -d ' ')" 1 'downloaded archive bytes'
+  http_req GET '/v1/backup/archive?name=..%2Fescape.tar.gz' ''
+  a_status 400
+  a_json_eq error 'name must be a canonical archive name'
+  http_req GET '/v1/backup/archive?name=agentmem-backup-19990101T000000000Z.tar.gz' ''
+  a_status 404
+  a_json_eq error 'archive not found'
+  end_case
+
+  begin_case H87 "backup upload enforces the media type, validity and name conflicts"
+  cp "$ARCHIVE_PATH" "$WORK/upload.tar.gz"
+  UPLOAD_NAME='agentmem-backup-20990101T000000000Z.tar.gz'
+  http_req PUT "/v1/backup/archive?name=$UPLOAD_NAME" "@$WORK/upload.tar.gz" 'Content-Type: text/plain'
+  a_status 415
+  a_json_eq error 'Content-Type must be application/gzip'
+  http_req PUT "/v1/backup/archive?name=$UPLOAD_NAME" "@$WORK/upload.tar.gz" 'Content-Type: application/gzip'
+  a_status 201
+  a_json_eq name "$UPLOAD_NAME"
+  http_req PUT "/v1/backup/archive?name=$UPLOAD_NAME" "@$WORK/upload.tar.gz" 'Content-Type: application/gzip'
+  a_status 409
+  a_json_eq error 'backup is busy or the archive already exists'
+  http_req PUT '/v1/backup/archive?name=agentmem-backup-20990102T000000000Z.tar.gz' "@$WORK/tampered.tar.gz" 'Content-Type: application/gzip'
+  a_status 400
+  a_json_eq error 'backup request rejected'
+  end_case
+
+  begin_case H88 "backup restore plans a dry run and validates its inputs"
+  http_req POST /v1/backup/restore "{\"name\":\"$ARCHIVE_NAME\",\"mode\":\"merge\",\"dry_run\":true}" ''
+  a_status 200
+  a_json_eq dry_run true
+  a_json_eq mode merge
+  a_json_has applied
+  a_json_has metadata
+  http_req POST /v1/backup/restore '{"mode":"merge"}' ''
+  a_status 400
+  a_json_eq error 'name is required'
+  http_req POST /v1/backup/restore '{"name":"agentmem-backup-19990101T000000000Z.tar.gz"}' ''
+  a_status 404
+  a_json_eq error 'archive not found'
+  http_req POST /v1/backup/restore "{\"name\":\"$ARCHIVE_NAME\",\"mode\":\"exact\"}" ''
+  a_status 400
+  a_json_eq error 'backup request rejected'
+  end_case
+
 else
   fail_case H00 "HTTP case group" "service failed to start: $(head -c 200 "$WORK/serve-base.log" | tr '\n' ' ')"
 fi
@@ -2399,6 +2629,23 @@ if start_server auth "$AUTH_ENV" "$PORT_AUTH"; then
   a_status 200
   a_json_has nodes
   end_case
+
+  begin_case S28 "backup reads follow audit:read and writes follow migrate:run"
+  http_req GET /v1/backup '' "Authorization: Bearer $TOK_READ"
+  a_status 403
+  a_json_eq error 'permission denied'
+  http_req GET /v1/backup '' "Authorization: Bearer $TOK_AUDIT"
+  a_status 200
+  a_json_has status.max_upload_bytes
+  http_req POST /v1/backup '{}' "Authorization: Bearer $TOK_AUDIT"
+  a_status 403
+  http_req POST /v1/backup '{}' "Authorization: Bearer $TOK_MIGRATE"
+  a_status 201
+  a_json_has name
+  http_req POST /v1/backup/restore '{"name":"agentmem-backup-19990101T000000000Z.tar.gz"}' \
+    "Authorization: Bearer $TOK_AUDIT"
+  a_status 403
+  end_case
 else
   fail_case S00 "auth case group" "service failed to start: $(head -c 200 "$WORK/serve-auth.log" | tr '\n' ' ')"
 fi
@@ -2481,9 +2728,9 @@ else
 fi
 end_case
 
-begin_case W03 "API docs mirror 23 method+path entries"
+begin_case W03 "API docs mirror 28 method+path entries"
 web_routes="$(grep -c "    method: '" "$REPO/web/src/lib/api-content.js")"
-eq "$web_routes" 23 'endpoint count'
+eq "$web_routes" 28 'endpoint count'
 end_case
 
 begin_case W04 "all 13 language directories present"

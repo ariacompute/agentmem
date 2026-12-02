@@ -1,0 +1,99 @@
+package backup
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+)
+
+func TestListSortsAndSkips(t *testing.T) {
+	dir := t.TempDir()
+	old := ArchiveName(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC))
+	neo := ArchiveName(time.Date(2026, 2, 1, 0, 0, 0, 0, time.UTC))
+	for _, name := range []string{old, neo} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte("x"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Mkdir(filepath.Join(dir, "notes"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "stray.txt"), []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	records, err := List(dir)
+	if err != nil || len(records) != 2 || records[0].Name != neo || records[1].Name != old {
+		t.Fatalf("records = %+v (%v)", records, err)
+	}
+
+	missing, err := List(filepath.Join(dir, "absent"))
+	if err != nil || len(missing) != 0 {
+		t.Fatalf("missing = %+v (%v)", missing, err)
+	}
+}
+
+func TestListErrors(t *testing.T) {
+	boom := errors.New("boom")
+	setSeam(t, &readDirPath, func(string) ([]os.DirEntry, error) { return nil, boom })
+	if _, err := List(t.TempDir()); err == nil {
+		t.Fatal("readdir error ignored")
+	}
+
+	name := ArchiveName(time.Now())
+	setSeam(t, &readDirPath, func(string) ([]os.DirEntry, error) {
+		return []os.DirEntry{fakeEntry{name: name, infoErr: boom}}, nil
+	})
+	if _, err := List(t.TempDir()); err == nil {
+		t.Fatal("info error ignored")
+	}
+}
+
+func TestPrune(t *testing.T) {
+	dir := t.TempDir()
+	names := []string{
+		ArchiveName(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)),
+		ArchiveName(time.Date(2026, 2, 1, 0, 0, 0, 0, time.UTC)),
+		ArchiveName(time.Date(2026, 3, 1, 0, 0, 0, 0, time.UTC)),
+	}
+	for _, name := range names {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte("x"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	if removed, err := Prune(dir, 0); removed != 0 || err != nil {
+		t.Fatalf("disabled = %d (%v)", removed, err)
+	}
+	removed, err := Prune(dir, 2)
+	if err != nil || removed != 1 {
+		t.Fatalf("prune = %d (%v)", removed, err)
+	}
+	if records, _ := List(dir); len(records) != 2 {
+		t.Fatalf("kept = %+v", records)
+	}
+}
+
+func TestPruneErrors(t *testing.T) {
+	boom := errors.New("boom")
+	setSeam(t, &readDirPath, func(string) ([]os.DirEntry, error) { return nil, boom })
+	if _, err := Prune(t.TempDir(), 1); err == nil {
+		t.Fatal("list error ignored")
+	}
+
+	dir := t.TempDir()
+	for _, at := range []time.Time{
+		time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC),
+		time.Date(2026, 2, 1, 0, 0, 0, 0, time.UTC),
+	} {
+		if err := os.WriteFile(filepath.Join(dir, ArchiveName(at)), []byte("x"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	setSeam(t, &removePath, func(string) error { return boom })
+	if _, err := Prune(dir, 1); err == nil {
+		t.Fatal("remove error ignored")
+	}
+}

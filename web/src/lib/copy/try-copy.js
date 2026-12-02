@@ -28,6 +28,7 @@ export const TRY_KEYS = [
   'tryErrAuth',
   'tryErrForbidden',
   'tryErrRate',
+  'tryRawNote',
 ]
 
 const rows = {
@@ -53,6 +54,7 @@ const rows = {
     'Authentication required: add a bearer token above.',
     'Permission denied: the token lacks this route’s scope.',
     'Rate limit exceeded: retry in a moment.',
+    'Binary transfer: the JSON workbench cannot send a .tar.gz body or show a gzip response. Use the backup view.',
   ],
   zh: [
     '试调用',
@@ -76,6 +78,7 @@ const rows = {
     '需要鉴权：请在上方填入 Bearer 令牌。',
     '权限不足：令牌缺少该路由所需的权限。',
     '超出限流阈值：请稍后重试。',
+    '二进制传输：JSON 试调用无法发送 .tar.gz 请求体或展示 gzip 响应，请使用备份视图。',
   ],
   'zh-TW': [
     '試呼叫',
@@ -99,6 +102,7 @@ const rows = {
     '需要鑑權：請在上方填入 Bearer 權杖。',
     '權限不足：權杖缺少此路由所需的權限。',
     '超出限流閾值：請稍後重試。',
+    '二進位傳輸：JSON 試呼叫無法送出 .tar.gz 請求主體或顯示 gzip 回應，請使用備份檢視。',
   ],
   es: [
     'Probar',
@@ -122,6 +126,7 @@ const rows = {
     'Se requiere autenticación: añade un token bearer arriba.',
     'Permiso denegado: al token le falta el ámbito de esta ruta.',
     'Límite de peticiones superado: reintenta en un momento.',
+    'Transferencia binaria: el banco JSON no puede enviar un cuerpo .tar.gz ni mostrar una respuesta gzip. Usa la vista de copias de seguridad.',
   ],
   fr: [
     'Essayer',
@@ -145,6 +150,7 @@ const rows = {
     'Authentification requise : ajoutez un jeton bearer ci-dessus.',
     'Permission refusée : le jeton n’a pas la portée de cette route.',
     'Limite de débit dépassée : réessayez dans un instant.',
+    'Transfert binaire : le banc JSON ne peut pas envoyer un corps .tar.gz ni afficher une réponse gzip. Utilisez la vue Sauvegarde.',
   ],
   de: [
     'Ausprobieren',
@@ -168,6 +174,7 @@ const rows = {
     'Authentifizierung nötig: oben ein Bearer-Token eintragen.',
     'Zugriff verweigert: dem Token fehlt der Bereich dieser Route.',
     'Ratenlimit überschritten: gleich erneut versuchen.',
+    'Binärtransfer: Die JSON-Werkbank kann keinen .tar.gz-Körper senden und keine gzip-Antwort anzeigen. Nutze die Sicherungsansicht.',
   ],
   it: [
     'Prova',
@@ -191,6 +198,7 @@ const rows = {
     'Autenticazione richiesta: aggiungi un token bearer sopra.',
     'Permesso negato: al token manca l’ambito di questa rotta.',
     'Limite di frequenza superato: riprova tra poco.',
+    'Trasferimento binario: il banco JSON non può inviare un corpo .tar.gz né mostrare una risposta gzip. Usa la vista Backup.',
   ],
   ru: [
     'Попробовать',
@@ -214,6 +222,7 @@ const rows = {
     'Требуется аутентификация: добавьте bearer-токен выше.',
     'Доступ запрещён: у токена нет области для этого маршрута.',
     'Превышен лимит запросов: повторите через мгновение.',
+    'Двоичная передача: JSON-стенд не может отправить тело .tar.gz или показать gzip-ответ. Используйте раздел резервных копий.',
   ],
   ja: [
     '試す',
@@ -237,6 +246,7 @@ const rows = {
     '認証が必要です：上に bearer トークンを入力してください。',
     '権限がありません：このルートに必要なスコープがトークンにありません。',
     'レート制限を超えました：しばらくして再試行してください。',
+    'バイナリ転送です。JSON の試用パネルは .tar.gz の本文送信や gzip 応答の表示ができません。バックアップ画面を使用してください。',
   ],
   ko: [
     '시험 호출',
@@ -260,6 +270,7 @@ const rows = {
     '인증 필요: 위에 bearer 토큰을 입력하세요.',
     '권한 거부: 토큰에 이 경로의 스코프가 없습니다.',
     '요청 한도 초과: 잠시 후 다시 시도하세요.',
+    '바이너리 전송입니다. JSON 시험 패널은 .tar.gz 본문을 보내거나 gzip 응답을 표시할 수 없습니다. 백업 화면을 사용하세요.',
   ],
   pt: [
     'Experimentar',
@@ -283,6 +294,7 @@ const rows = {
     'Autenticação necessária: informe um token bearer acima.',
     'Permissão negada: o token não tem o escopo desta rota.',
     'Limite de requisições excedido: tente novamente em instantes.',
+    'Transferência binária: o painel JSON não pode enviar um corpo .tar.gz nem mostrar uma resposta gzip. Use a vista de cópias de segurança.',
   ],
   ar: [
     'تجربة',
@@ -306,6 +318,7 @@ const rows = {
     'يلزم التحقق: أضف رمز bearer أعلاه.',
     'لا يوجد إذن: الرمز لا يملك نطاق هذا المسار.',
     'تم تجاوز حد الطلبات: أعد المحاولة بعد لحظات.',
+    'نقل ثنائي: لا يمكن للوحة JSON إرسال جسم .tar.gz أو عرض استجابة gzip. استخدم عرض النسخ الاحتياطي.',
   ],
   hi: [
     'आज़माएँ',
@@ -329,6 +342,7 @@ const rows = {
     'प्रमाणीकरण आवश्यक: ऊपर bearer टोकन भरें।',
     'अनुमति नहीं: टोकन में इस रूट का स्कोप नहीं है।',
     'दर सीमा पार हो गई: कुछ क्षण बाद पुनः प्रयास करें।',
+    'बाइनरी स्थानांतरण: JSON पैनल .tar.gz बॉडी नहीं भेज सकता और न ही gzip प्रतिक्रिया दिखा सकता है। बैकअप दृश्य का उपयोग करें।',
   ],
 }
 

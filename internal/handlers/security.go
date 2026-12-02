@@ -47,7 +47,7 @@ type Options struct {
 }
 
 // routePermissions is the single, auditable permission matrix. It mirrors the
-// 23 method+path combinations registered in NewHandler. Anything not listed
+// 28 method+path combinations registered in NewHandler. Anything not listed
 // here is handled by the router's own 405 logic, so an unsupported method on a
 // known path never widens access. The console paths are not listed: they are
 // public reads, resolved by Console.Public instead.
@@ -63,8 +63,11 @@ func routePermissions(r *http.Request) (auth.Permission, bool) {
 		return auth.PermKnowledgeRead, true
 	case "POST /v1/migrate":
 		return auth.PermMigrateRun, true
-	case "GET /v1/decisions", "GET /v1/computations":
+	case "GET /v1/decisions", "GET /v1/computations",
+		"GET /v1/backup", "GET /v1/backup/archive":
 		return auth.PermAuditRead, true
+	case "POST /v1/backup", "PUT /v1/backup/archive", "POST /v1/backup/restore":
+		return auth.PermMigrateRun, true
 	case "POST /v1/computations":
 		return auth.PermComputeRun, true
 	case "GET /v1/graph", "GET /v1/graph/node", "GET /v1/graph/neighbors",

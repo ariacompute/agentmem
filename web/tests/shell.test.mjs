@@ -234,6 +234,30 @@ globalThis.fetch = async (url) => {
   if (path === '/healthz') {
     return { ok: true, json: async () => ({ status: 'ok', postgres: 'fake (offline)' }) }
   }
+  if (path === '/v1/backup') {
+    return {
+      ok: true,
+      status: 200,
+      json: async () => ({
+        status: {
+          scheduled: true,
+          interval_ms: 21600000,
+          keep: 7,
+          running: false,
+          last: { at: '2026-12-02T10:15:00Z', status: 'ok', bytes: 1234 },
+          max_upload_bytes: 4294967296,
+        },
+        archives: [
+          {
+            name: 'agentmem-backup-20261202T101500123Z.tar.gz',
+            created_at: '2026-12-02T10:15:00.123Z',
+            size_bytes: 1234,
+            counts: { bodies: 2 },
+          },
+        ],
+      }),
+    }
+  }
   if (path.startsWith('/v1/graph')) {
     return { ok: true, status: 200, json: async () => graphPayload(path) }
   }
@@ -270,7 +294,7 @@ describe('console shell', () => {
     assert.ok(ids.get('sec-errors'), 'errors section is missing')
     assert.equal(
       descendants(app).filter((node) => node._classes.has('endpoint-row')).length,
-      23,
+      28,
     )
 
     const row = descendants(app).find((node) => node._classes.has('endpoint-row'))
@@ -317,6 +341,25 @@ describe('console shell', () => {
       ),
       'the edge target did not render',
     )
+  })
+
+  it('renders the backup view with scheduler state, archives and a restore form', async () => {
+    const backupTab = findByText(app, 'tab', 'Backup')
+    assert.ok(backupTab, 'backup tab is missing')
+    backupTab.click()
+    await new Promise((resolve) => setTimeout(resolve, 0))
+
+    assert.ok(
+      descendants(app).some((node) => node.tagName === 'H1' && node.textContent === 'Backup and restore'),
+      'the page title did not follow the view',
+    )
+    assert.ok(findByText(app, 'card-title', 'Backup status'), 'the status card is missing')
+    assert.ok(
+      descendants(app).some((node) => node.textContent === 'agentmem-backup-20261202T101500123Z.tar.gz'),
+      'the archive row is missing',
+    )
+    assert.ok(findByText(app, 'card-title', 'Restore'), 'the restore card is missing')
+    assert.ok(findByText(app, 'card-title', 'Restore report'), 'the report card is missing')
   })
 
   it('shows the target theme on the toggle in every language', async () => {

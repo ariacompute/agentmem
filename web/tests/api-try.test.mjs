@@ -7,6 +7,7 @@ import {
   buildUrl,
   formatBody,
   formatDuration,
+  isRaw,
   isWrite,
   needsConfirm,
   readToken,
@@ -45,7 +46,7 @@ describe('try-it request metadata', () => {
     }
   })
 
-  it('marks exactly the six state-changing routes as writes', () => {
+  it('marks exactly the nine state-changing routes as writes', () => {
     const writes = ROUTE_KEYS.filter((key) => tryMeta[key].write)
     assert.deepEqual(writes, [
       'POST /v1/knowledge',
@@ -54,10 +55,21 @@ describe('try-it request metadata', () => {
       'PUT /v1/graph/node',
       'POST /v1/graph/index',
       'POST /v1/graph/edges',
+      'POST /v1/backup',
+      'PUT /v1/backup/archive',
+      'POST /v1/backup/restore',
     ])
     assert.equal(isWrite(tryMeta['POST /v1/query']), false, 'a routed read is not a write')
     assert.equal(isWrite(tryMeta['GET /v1/graph']), false, 'a graph read is not a write')
     assert.equal(isWrite(tryMeta['POST /v1/graph/answerability']), false, 'a probe is not a write')
+    assert.equal(isWrite(tryMeta['GET /v1/backup']), false, 'the archive list is not a write')
+  })
+
+  it('marks the binary archive transports as raw', () => {
+    const raw = ROUTE_KEYS.filter((key) => isRaw(tryMeta[key]))
+    assert.deepEqual(raw, ['GET /v1/backup/archive', 'PUT /v1/backup/archive'])
+    assert.equal(isRaw(tryMeta['POST /v1/backup']), false)
+    assert.equal(isRaw(tryMeta['POST /v1/backup/restore']), false)
   })
 
   it('requires a confirmation before a write is sent', () => {

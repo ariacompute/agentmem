@@ -43,10 +43,14 @@ CLI 的普通子命令**没有** Bearer 通道，主体由 `--subject` 自声明
 | `POST /mcp`、`GET /mcp`、`DELETE /mcp` | `knowledge:read`（工具级再按 scope 校验） |
 | `PUT /v1/graph/node`、`POST /v1/graph/edges` | `graph:write` |
 | `POST /v1/graph/index` | `migrate:run`（重建投影，不改知识） |
+| `GET /v1/backup`、`GET /v1/backup/archive` | `audit:read`（读取归档等同读取全量知识） |
+| `POST /v1/backup`、`PUT /v1/backup/archive`、`POST /v1/backup/restore` | `migrate:run`（创建、写入或覆盖权威数据） |
 
 `health:read` 作为权限常量保留，供只读探针令牌使用；`/healthz` 本身始终公开，以便负载均衡器在鉴权配置错误时仍能判定进程存活。
 
 图读取复用 `knowledge:read`：能读正文就能读正文声明的边。写入口单列 `graph:write`，因此「只读的检索 Agent」无法通过图接口改写知识。图重建归 `migrate:run`，因为它只重建投影、不产生新知识。
+
+备份复用现有权限码，不新增：`GET /v1/backup` 只暴露状态与归档元数据，`GET /v1/backup/archive` 却能下载整份知识，因此两者都要求 `audit:read`；创建、上传与恢复会写入或整体替换权威数据，归 `migrate:run`。上传使用 `application/gzip` 原始请求体、`MaxBytesReader` 4 GiB，并在落盘前按 manifest 校验成员名、大小与 sha256（解压总量上限 16 GiB）；归档名必须匹配固定形状且 `filepath.Base(name) == name`，客户端不能借 `name` 指定目录或恢复目标。
 
 `/mcp` 的读写分离在**工具级**：三个传输方法的 `routePermissions` 都只要 `knowledge:read`，每个工具再声明自己的 scope（`read_knowledge` → `knowledge:read`、`list_decisions` / `list_computations` → `audit:read`、`put_knowledge` → `knowledge:write`、`put_graph_node` / `append_graph_edge` → `graph:write`、`run_computation` → `compute:run`、`rebuild_graph_index` → `migrate:run`）。写工具默认不登记：`AGENTMEM_MCP_WRITE=false`（默认）时 `tools/list` 不出现写工具，调用按 `-32602 unknown tool` 处理；开启后缺 scope 返回 `-32003 forbidden`，并在进入 `service` 之前拒绝，不产生 Git 提交。stdio 传输（`agentmem mcp`）在进程启动时一次性换出 `Principal`，鉴权开启时缺令牌直接拒绝启动。
 
@@ -102,13 +106,14 @@ AGENTMEM_AUTH_TOKENS='[
 
 - 单进程令牌桶：`AGENTMEM_RATE_RPS`（默认 20）/ `AGENTMEM_RATE_BURST`（默认 40），按 `RemoteAddr` 主机计。桶表上限 10000 个键并有定期清理，避免伪造源地址撑爆内存。
 - HTTP 服务端超时（`internal/cli/root.go` 常量）：读头 5s、读 15s、写 30s、空闲 60s、`MaxHeaderBytes` 1 MiB；收到 `SIGINT`/`SIGTERM` 后最多 10s 优雅退出。
+- 备份的下载、上传、创建与恢复通过 `http.ResponseController` 解除**该次请求**的写超时（上传同时解除读超时）：归档按设计是 GiB 级，全局 15s/30s 会在传输中途截断；其余路由仍受全局超时约束。
 - 跨站来源：同源请求直接放行；跨源必须命中 `AGENTMEM_ALLOWED_ORIGINS`（精确匹配 scheme+host+port，不接受带路径的条目）。**不返回 CORS 响应头**——跨源控制台需要自行经同源反向代理转发。
 - 安全响应头：`X-Content-Type-Options: nosniff`、`X-Frame-Options: DENY`、`Referrer-Policy: no-referrer`；JSON 响应额外带 `Cache-Control: no-store` 与 `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'; base-uri 'none'`。控制台页面的两处例外见下。
 
 ### 内嵌控制台
 
 - `GET /` 与 `/assets/*` 由 `internal/webui` 从二进制内嵌的 Vite 产物提供，与 `GET /healthz` 同属匿名可读白名单（`handlers.Console.Public` 是封闭清单）。其余路径仍先鉴权：未知路径在开启鉴权时先返回 `401`，通过鉴权后才落到 JSON `404`。
-- 控制台可用 `AGENTMEM_CONSOLE_ENABLED=false` 关闭（默认 `true`）。关闭后 `internal/cli` 不装配控制台，`GET /`、`/assets/*` 与未知静态路径在通过鉴权后统一返回 JSON `404`（鉴权开启时未带令牌仍先得到 `401`），23 条 API 路由、权限矩阵、限流与 `/healthz` 全部不变；这是纯 API 部署的推荐姿态，也是对"公开文档面"这一暴露面的显式开关。控制台不在 `routePermissions` 内：它不是需要权限映射的路由，公开与否只由 `Console.Public` 与这个开关决定。
+- 控制台可用 `AGENTMEM_CONSOLE_ENABLED=false` 关闭（默认 `true`）。关闭后 `internal/cli` 不装配控制台，`GET /`、`/assets/*` 与未知静态路径在通过鉴权后统一返回 JSON `404`（鉴权开启时未带令牌仍先得到 `401`），28 条 API 路由、权限矩阵、限流与 `/healthz` 全部不变；这是纯 API 部署的推荐姿态，也是对"公开文档面"这一暴露面的显式开关。控制台不在 `routePermissions` 内：它不是需要权限映射的路由，公开与否只由 `Console.Public` 与这个开关决定。
 - 页面级 CSP 在 `serve` 启动时用内嵌 `index.html` 里唯一的内联脚本现算 SHA-256（`webui.Handler.CSP`），因此响应头不会与页面漂移；`web/index.html` 里的 meta 保留为纯静态托管时的兜底。两条 CSP 同时下发时按交集生效，所以"按路径选择策略"是页面能渲染的前提。
 - 缓存策略是唯一的头部例外：`index.html` 为 `no-cache`，带内容哈希的 `/assets/*` 为 `public, max-age=31536000, immutable`；所有 JSON 响应仍是 `no-store`。
 - 静态资源同样计入单进程限流（一次首屏加载数个请求），因此把 `AGENTMEM_RATE_RPS` 调得过低会连带拖慢页面。
@@ -123,6 +128,8 @@ AGENTMEM_AUTH_TOKENS='[
 | 解析资源上限 | frontmatter 文档大小、YAML 节点数/深度、别名展开、目录条目数与总字节数都有上限；**不加 `KnownFields(true)`**，未知键与未知类型仍被接受（OKF 宽松兼容是硬约束） |
 | 计算体（`sql`） | 只允许单条 `SELECT` / `WITH`；分号即拒绝；`pg_read_file`、`pg_ls_dir`、`dblink`、`lo_export`、`pg_sleep`、`set_config` 等副作用函数在词法层被拒；执行走只读事务与参数化绑定，行数上限来自 `AGENTMEM_COMPUTE_MAX_ROWS`（默认 100），整轮耗时由 `AGENTMEM_COMPUTE_TIMEOUT_MS` 的 context 兜住 |
 | 计算体（`script` / `model` / `query`） | 正文只作为数据经 stdin 或 JSON 字段交给 sidecar，绝不进入命令行或 shell；限制为 1 MiB、拒绝 NUL，YAML 正文拒绝多文档；`body_digest` 不符则拒绝展示数值。**sidecar 即执行沙箱边界**：以最小权限运行、凭据最小化，正文不会在本进程执行 |
+| 备份归档 | 固定命名 `agentmem-backup-YYYYMMDDTHHMMSSmmmZ.tar.gz`，并断言 `filepath.Base(name) == name`；解包拒绝绝对路径、`..`、反斜杠、NUL、硬链接/符号链接与未知/重复成员，逐成员核对 `size` 与 `sha256`；解压总量上限 16 GiB；归档目录 `0700`、文件 `0600`，不加密、不签名（跨信任域传输由运维自行加密） |
+| 备份上传 | 仅 `application/gzip`（否则 `415`）；`MaxBytesReader` 4 GiB（超限 `413`）；临时文件建在 `AGENTMEM_BACKUP_DIR` 内、校验通过才 `rename`，失败即删除；同名归档不可覆盖（`409`）；创建的归档不含 `.env`、DSN、令牌与审计流水 |
 | CLI 桥接 | 命令必须是裸可执行程序名（`^[A-Za-z0-9_][A-Za-z0-9_.-]*$`），永不经过 shell；参数拒绝控制字符与 shell 元字符但允许 UTF-8；外部进程 stderr 不进入错误、日志或响应 |
 | 请求体 | `Content-Type: application/json` 必需，`MaxBytesReader` 4 MiB，`DisallowUnknownFields`，拒绝尾随数据；`top_k` 上限 100，`limit` 1–1000（默认 20） |
 
@@ -168,6 +175,10 @@ AGENTMEM_AUTH_TOKENS='[
 | SSRF（System One / HTTP 桥接） | 任意 URL | 已修复：装配期白名单 + 逐跳复检 + 私网字面量默认拒绝 |
 | DNS 重绑定 / 白名单域名解析到私网 | 校验期不解析 DNS | **部分覆盖**：白名单本身即信任边界，运维只能登记可信域名 |
 | 路径穿越 / 符号链接逃逸 | 直接 `filepath.Join` | 已修复：`safepath` 双侧解析 |
+| 归档下载即全量知识外泄 | 归档含全部正文与 Git 历史 | 缓解：下载要求 `audit:read`；归档不加密、不签名，安全边界是备份目录权限（`0700` / `0600`），跨信任域传输由运维加密 |
+| 恶意归档（篡改 / 解压炸弹 / 成员穿越） | 客户端可上传任意 `.tar.gz` | 已修复：仅 `migrate:run`；逐成员核对 `size` + `sha256`、成员名白名单、拒绝链接与非常规文件、解压总量 16 GiB、上传 4 GiB，校验通过才落盘 |
+| 上传覆盖既有归档 | 同名文件可被替换 | 已修复：归档名固定形状且同名返回 `409`，临时文件 `rename` 不覆盖已发布归档 |
+| 备份与在线写入并发 | 没有跨进程锁 | **设计取舍**：进程内单飞；CLI 与 `serve` 同时操作同一 bundle 需先停写（见 `docs/backup.md` 运行手册） |
 | 资源耗尽（解析、行数、连接） | 无上限 | 已修复：大小/节点/深度/行数/超时上限 |
 | 计算体内危险函数 | 仅关键字黑名单 | 已修复：补充文件、网络、会话与导出类函数 |
 | 计算 sidecar 越权执行 | 非 SQL 正文由外部进程解释 | **部分覆盖**：出向主机白名单、逐跳复检、`body_digest` 回执校验；sidecar 自身权限与沙箱由部署方保证 |

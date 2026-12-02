@@ -95,6 +95,12 @@ go run ./scripts/coverage -profile coverage.out -exclude exceptions.txt
 | `bundlePut` | `internal/store/okfstore.go` | 正文写入失败分支 |
 | `bundleGet` | `internal/adapter/okf.go` | 不可读概念被跳过的容错分支 |
 | `writeFile` / `renameFile` | `internal/meta/file_fake.go` | 快照写入与改名失败分支 |
+| `makeResourceDir` / `createResourceTemp` / `renameResource` | `internal/store/resource.go` | 资源文件原子写的目录、临时文件、改名失败分支 |
+| `absPath` | `internal/config/config.go` | 备份目录不得位于 `git.root` 内：工作目录消失时的 `filepath.Abs` 失败分支 |
+| `now` / `createTemp` / `mkdirTemp` / `renamePath` / `removePath` / `removeAll` / `mkdirAll` / `walkPath` / `relPath` / `openPath` / `openCreate` / `readPath` / `writePath` / `statPath` / `readDirPath` / `chmodPath` / `writeTo` / `closeFile` / `syncFile` / `marshalJSON` / `marshalIndent` / `newTarWriter` / `newGzipWriter` | `internal/backup/fs.go` | 归档创建的写入/同步/改名失败、bundle 遍历与解包错误、manifest 编码与 tar/gzip 构造失败分支 |
+| `MaxUploadBytes` / `maxManifestBytes` / `maxMetadataBytes` / `maxExtractBytes` / `maxArchiveMembers` | `internal/backup/fs.go` | 上传、成员与解压总量上限（测试下调，避免分配 GiB 级内存） |
+| `openBundle` / `newGitRepo` / `absPath` / `tempDir` | `internal/service/backup.go` | exact 恢复后重新打开 OKF/Git、路径解析与临时目录失败分支 |
+| `startBackupScheduler` / `backupRun` | `internal/cli/root.go` | `serve` 仅在启用时启动调度器，以及每次 tick 的归档 + 保留裁剪 |
 | `geteuid` | `scripts/coverage/main.go` | root 提示的开关（默认取真实进程身份） |
 
 既有接缝（`assemble`、`assembleService`、`buildAuth`、`mcpStdin`、`osExit`、`okf.createTemp` 等）保持原样。

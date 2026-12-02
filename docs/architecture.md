@@ -35,7 +35,9 @@ flowchart TB
   CMP --> PG
 ```
 
-包依赖单向：`auth` / `safepath` / `netsafe` / `webui` 与 `okf` / `meta` / `config`（L0，零内部依赖）→ `vcs` / `adapter` / `bridges` → `plugins`（清单 + 引擎包）→ `router` / `eval` / `compute` / `graph` → `mcp` → `service` → `handlers` / `cli` → `cmd/agentmem`。端口定义在消费方，实现注入。`gorm` 只在 `internal/meta` 内出现；`compute.SQLExecutor` 与 `meta.GraphIndex` 都定义在 `meta`（消费方分别是 `compute` 与 `graph`），其 GORM 实现留在 `internal/meta`，避免下层反向 import。`internal/graph` 只依赖 `okf` / `meta` / `netsafe` 三个叶子与半叶子包，不 import `router`（RRF 融合在包内自带，避免同级耦合）。
+包依赖单向：`auth` / `safepath` / `netsafe` / `webui` 与 `okf` / `meta` / `config`（L0，零内部依赖）→ `vcs` / `adapter` / `bridges` → `plugins`（清单 + 引擎包）→ `router` / `eval` / `compute` / `graph` / `backup` → `mcp` → `service` → `handlers` / `cli` → `cmd/agentmem`。端口定义在消费方，实现注入。`gorm` 只在 `internal/meta` 内出现；`compute.SQLExecutor` 与 `meta.GraphIndex` 都定义在 `meta`（消费方分别是 `compute` 与 `graph`），其 GORM 实现留在 `internal/meta`，避免下层反向 import。`internal/graph` 只依赖 `okf` / `meta` / `netsafe` 三个叶子与半叶子包，不 import `router`（RRF 融合在包内自带，避免同级耦合）。
+
+`internal/backup` 位于 `meta` / `okf` / `safepath` 之上、`service` 之下，只 import 这三者与标准库，不 import `store` / `service` / `handlers`：归档格式与 manifest、创建（临时文件 + `fsync` + `rename`）、校验（成员名/大小/sha256/解压上限）、恢复计划（`PlanMerge` / `InstallExact`）、保留份数裁剪与调度器都在包内，文件系统与时钟经包级接缝注入以便离线测试。`meta.BackupStore` 端口定义在 `meta`，Postgres 与 fake 各自实现；`service` 只负责导出元数据、调用 `backup.Create`、`Replace` 导入与重新打开 OKF/Git 句柄。
 
 `internal/mcp` 是 MCP 的协议内核：JSON-RPC 2.0 编解码与 batch、版本协商、会话表、工具注册表与 `Backend` 端口。它只 import `auth` 与 `graph` / `router` / `compute` / `okf` / `meta` 的类型，不 import `service` / `handlers` / `cli`；`Backend` 端口由 `internal/service/mcp_backend.go` 直接转发现有 service 用例，两个传输（HTTP 在 `handlers`、stdio 在 `cli`）各自只做 I/O，协议与鉴权只有一份实现。
 
@@ -48,7 +50,7 @@ flowchart TB
 | `internal/netsafe` | `bridges` / `router` | 出向端点 scheme/host 白名单校验与逐跳重定向复检 |
 | `internal/webui` | `handlers` / `cli` | `//go:embed` 内嵌的控制台产物、只读静态服务、页面级 CSP（启动时对首页内联脚本现算摘要） |
 
-控制台与 API 共用同一个监听端口：`handlers.NewHandler` 注册 23 条 API 路由（9 条知识/路由/计算 + 11 条 `/v1/graph*` + `POST` / `GET` / `DELETE /mcp`）与 `/v1/` 的 JSON 404 兜底后，把 `/` 交给 `webui.Handler`（`GET`/`HEAD` 只读，其余方法 405）。`handlers.Console` 端口定义在消费方，`webui` 因此不需要认识 `handlers`。页面与资源是匿名可读的公开前缀，其余路径仍走鉴权与权限矩阵。
+控制台与 API 共用同一个监听端口：`handlers.NewHandler` 注册 28 条 API 路由（9 条知识/路由/计算 + 11 条 `/v1/graph*` + 5 条 `/v1/backup*` + `POST` / `GET` / `DELETE /mcp`）与 `/v1/` 的 JSON 404 兜底后，把 `/` 交给 `webui.Handler`（`GET`/`HEAD` 只读，其余方法 405）。`handlers.Console` 端口定义在消费方，`webui` 因此不需要认识 `handlers`。页面与资源是匿名可读的公开前缀，其余路径仍走鉴权与权限矩阵。
 
 `config` 包不引入第三方 dotenv 依赖：`.env` 由标准库解析。加载顺序为 `Default()` → `.env`（`--env` / `AGENTMEM_ENV_FILE` 指定路径）→ 进程环境变量 → `Validate()`。封闭的 `AGENTMEM_*` 键白名单（同时覆盖进程环境中出现的未知 `AGENTMEM_*` 键）让未知键、非法数值、非法 `AGENTMEM_ADAPTERS` JSON 全部 fail closed；`POSTGRES_*` 等非前缀键留给 Docker Compose。`.env` 不进镜像，Compose 用 `env_file` 与 `${...}` 插值读取同一文件。
 
@@ -95,6 +97,27 @@ flowchart TB
 - `canonical_to_rag`：按 `content_hash` 与 `Fingerprint` 对账，缺失/漂移的投影重建。
 - `rag_to_canonical`：从投影侧审计，孤儿（无正文）删除并标记 `stale`，漂移标记待重建。
 - 游标写入 `migration_cursors`，支持 `dry-run`、`limit` 分批与断点续跑；`dry-run` 不写投影也不推进游标。
+
+## 备份与恢复数据流
+
+备份：`POST /v1/backup` / CLI `backup` → `KnowledgeService.CreateBackup`（进程内单飞）→
+`meta.BackupStore.ExportBackup` 在只读事务内导出四张表 → `backup.Create` 在 `AGENTMEM_BACKUP_DIR`
+内建临时文件，写入 `metadata.json` 与 `bundle.tar`（含 `.git`），按内容算 `size`/`sha256`，
+再写外层 `tar.gz` 的 manifest 并 `fsync` + 同目录 `rename` 发布 → `backup.Prune` 按名称倒序保留
+`keep` 份 → 更新内存中的 `last.at/status/bytes`。定时备份由 `serve` 启动的 `backup.Scheduler`
+驱动同一条用例；它只注入 `after` 与 `run`，单飞冲突记 info、失败记 warn，不触碰 HTTP 服务。
+
+恢复：`POST /v1/backup/restore` / CLI `restore` → `backup.Open` 校验 manifest 与成员 →
+`auto` 依据目标正文/元数据是否为空选择模式：
+
+- `exact`：`ExtractBundle` 解到目标同级临时目录 → `InstallExact` 原子换入（失败回滚旧目录）→
+  重新 `okf.Open` 与 `vcs.NewGit` 替换缓存了旧 `.git` 的句柄 → `ImportBackup(Replace:true)` →
+  逐概念比对 `content_hash`（不一致计入 `mismatched`）→ 若图已装配则 `GraphProjector.Rebuild`。
+- `merge`：`PlanMerge` 按 `content_hash` 产出 apply/skip/fail → 正文经 `OKFStore.Put` 重写
+  （重新序列化、单次提交、重建索引/日志）→ 资源经 `ApplyResource` → 只导入 ACL/指纹/游标。
+
+投影与审计不在归档内：恢复后 `migrate` / `graph reindex` 补齐 RAG 与图索引；`decisions` 与
+`computation_runs` 保留目标实例自身流水。详见 [backup.md](backup.md)。
 
 ## 评测口径（重要）
 

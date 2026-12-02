@@ -5,6 +5,7 @@ import { resolve } from '../src/lib/i18n.js'
 import { apiCopy } from '../src/lib/copy/api-copy.js'
 import {
   ROUTE_KEYS,
+  backupLines,
   conventionBlocks,
   docsSections,
   endpointGroups,
@@ -42,13 +43,18 @@ const EXPECTED_ROUTES = [
   'POST /mcp',
   'GET /mcp',
   'DELETE /mcp',
+  'GET /v1/backup',
+  'POST /v1/backup',
+  'GET /v1/backup/archive',
+  'PUT /v1/backup/archive',
+  'POST /v1/backup/restore',
 ]
 
 describe('api-content endpoints', () => {
-  it('lists exactly the 23 method+path combinations of the server', () => {
+  it('lists exactly the 28 method+path combinations of the server', () => {
     assert.deepEqual(ROUTE_KEYS, EXPECTED_ROUTES)
-    assert.equal(endpoints.length, 23)
-    assert.equal(new Set(ROUTE_KEYS).size, 23)
+    assert.equal(endpoints.length, 28)
+    assert.equal(new Set(ROUTE_KEYS).size, 28)
   })
 
   it('never documents the outbound sidecar wire protocol', () => {
@@ -138,12 +144,15 @@ describe('api-content endpoints', () => {
   it('renders valid JSON samples with placeholder values only', () => {
     for (const entry of endpoints) {
       if (entry.json === false) {
-        // A transport sample: an SSE frame or 204 No Content, never JSON.
+        // A transport sample: an SSE frame, a binary body or 204 No Content.
         assert.ok(entry.response.length > 0, `${entry.method} ${entry.path} sample`)
       } else {
         assert.doesNotThrow(() => JSON.parse(entry.response), `${entry.method} ${entry.path} response`)
       }
-      if (entry.method === 'GET' || entry.method === 'DELETE') {
+      if (entry.raw) {
+        // A binary transfer starts with the method and describes its body.
+        assert.ok(entry.request.startsWith(`${entry.method} `), `${entry.path} request line`)
+      } else if (entry.method === 'GET' || entry.method === 'DELETE') {
         assert.ok(entry.request.startsWith(`${entry.method} `), `${entry.path} request line`)
       } else {
         // POST and PUT both carry a JSON body.
@@ -163,6 +172,27 @@ describe('api-content endpoints', () => {
     assert.equal(docsSections.length, 3)
     assert.equal(serverBase.addr, '127.0.0.1:8080')
     assert.equal(serverBase.addrEnv, 'AGENTMEM_ADDR')
+  })
+
+  it('documents the five backup routes and the binary transports', () => {
+    const backup = endpoints.filter((entry) => entry.group === 'backup')
+    assert.deepEqual(
+      backup.map((entry) => `${entry.method} ${entry.path}`),
+      [
+        'GET /v1/backup',
+        'POST /v1/backup',
+        'GET /v1/backup/archive',
+        'PUT /v1/backup/archive',
+        'POST /v1/backup/restore',
+      ],
+    )
+    for (const entry of backup) {
+      const key = `${entry.method} ${entry.path}`
+      assert.equal(Boolean(tryMeta[key].raw), entry.json === false, `${key} raw flag`)
+    }
+    assert.equal(tryMeta['POST /v1/backup/restore'].write, true)
+    assert.ok(backupLines.some((line) => line.includes('migrate:run')))
+    assert.ok(backupLines.some((line) => line.includes('4 GiB')))
   })
 })
 
@@ -202,6 +232,7 @@ describe('api-content authentication', () => {
     const explained = new Set(statusGroups.map((group) => group.status))
     assert.deepEqual([...explained], [
       '200',
+      '201',
       '202',
       '204',
       '400',
@@ -209,7 +240,9 @@ describe('api-content authentication', () => {
       '403',
       '404',
       '405',
+      '409',
       '413',
+      '415',
       '422',
       '429',
       '500',

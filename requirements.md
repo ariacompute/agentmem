@@ -1,4 +1,4 @@
-# agentmem 需求规格 v0.2.0
+# agentmem 需求规格 v0.3.0
 
 ## 1. OKF+Git 存储知识数据
 
@@ -54,8 +54,8 @@
 
 ## 7. 交付与验收
 
-- CLI：`serve` / `put` / `query` / `migrate` / `decisions` / `concepts` / `compute` / `computations` / `validate` / `eval` / `graph`（`stats` / `node` / `neighbors` / `path` / `search` / `answerable` / `retrieve` / `put` / `edge` / `reindex`）/ `mcp`（stdio MCP server）；命令用 `--env` 指定配置文件。
-- HTTP API：`/healthz`、`/v1/knowledge`、`/v1/query`、`/v1/migrate`、`/v1/decisions`、`/v1/concepts`、`/v1/computations`、`/v1/graph`（`node` / `neighbors` / `path` / `search` / `schema` / `answerability` / `retrieve` / `index` / `edges`）与 MCP `/mcp`（`POST` JSON-RPC、`GET` 事件流、`DELETE` 会话）；同一 listener 另提供控制台静态路由 `GET /`（含 `/index.html`）与 `GET /assets/*`，匿名可读白名单只含 `GET /healthz` 与控制台（详见第 8 节）。
+- CLI：`serve` / `put` / `query` / `migrate` / `decisions` / `concepts` / `compute` / `computations` / `validate` / `eval` / `graph`（`stats` / `node` / `neighbors` / `path` / `search` / `answerable` / `retrieve` / `put` / `edge` / `reindex`）/ `backup` / `backups` / `restore` / `verify-backup` / `mcp`（stdio MCP server）；命令用 `--env` 指定配置文件。
+- HTTP API：`/healthz`、`/v1/knowledge`、`/v1/query`、`/v1/migrate`、`/v1/decisions`、`/v1/concepts`、`/v1/computations`、`/v1/graph`（`node` / `neighbors` / `path` / `search` / `schema` / `answerability` / `retrieve` / `index` / `edges`）、`/v1/backup`（`GET|POST`、`archive` 的 `GET|PUT`、`restore` 的 `POST`）与 MCP `/mcp`（`POST` JSON-RPC、`GET` 事件流、`DELETE` 会话）；同一 listener 另提供控制台静态路由 `GET /`（含 `/index.html`）与 `GET /assets/*`，匿名可读白名单只含 `GET /healthz` 与控制台（详见第 8 节）。
 - 评测：Recall@k / Precision@k / nDCG / MRR / MAP / HitRate@k 纯函数；显式区分覆盖率 Recall 与二值 HitRate。
 - 文档、CI、Docker、compose；`web/` 零运行时依赖原生 ES module 控制台（详见第 8 节）。
 - 验收线：`go test ./...`、`go vet ./...`、`go build ./cmd/agentmem`、`make cover`（每个包语句覆盖率 100%，PostgreSQL 层用 `sqlmock` 替身离线覆盖）、`make check-boundaries`、`make check-trust-store`、`make web-audit`（impeccable 版本由 `web/package.json` 精确固定）、`make e2e`、`cd web && bun test`、`cd web && bun run build` 全绿，离线无外部服务（`make web-audit` 源码级渲染检查 0 反模式；`make e2e` 以真实二进制驱动 CLI 与 HTTP 服务）。上述门禁全部在 CI 中执行；真实 Postgres 另由 `postgres-integration` 作业每日定时（保留手动派发）在临时 pgvector service container 上验证，不参与离线验收线。覆盖率口径、排除策略与接缝清单见 [docs/testing.md](./docs/testing.md)。
@@ -63,21 +63,21 @@
 ## 8. Web 控制台
 
 - 零运行时依赖的原生 ES module 单页（HTML + JS + 独立 `web/src/style.css`），不引入框架、路由、CDN 或外部资源；Vite 6 仅作打包与开发代理，产物直接输出到 `internal/webui/dist`，由 `//go:embed all:dist` 编入二进制。`serve` 在**同一 listener** 上应答 `GET /`（含 `/index.html`）与 `/assets/*`，首页 `no-cache`、带内容哈希的资产 `immutable`；该产物目录已入库，因此 `go build` / `go test ./...` 无需 Bun 与网络，产物仍可由任意静态服务器直接托管。
-- 控制台开关 `AGENTMEM_CONSOLE_ENABLED`（默认 `true`）：关闭后不装配控制台，`GET /`、`/assets/*` 与未知静态路径统一返回 JSON `404`（鉴权开启时，未带令牌的请求仍按中间件顺序先得到 `401`，通过鉴权后才落到 `404`），服务退化为纯 API 部署；既有 23 条 API 路由、鉴权顺序与错误体不变，关闭无需重新编译二进制。
+- 控制台开关 `AGENTMEM_CONSOLE_ENABLED`（默认 `true`）：关闭后不装配控制台，`GET /`、`/assets/*` 与未知静态路径统一返回 JSON `404`（鉴权开启时，未带令牌的请求仍按中间件顺序先得到 `401`，通过鉴权后才落到 `404`），服务退化为纯 API 部署；既有 28 条 API 路由、鉴权顺序与错误体不变，关闭无需重新编译二进制。
 - 交互式 try-it 工作台：文档视图的每个端点可展开为请求面板，查询参数与 JSON 正文可编辑，`Ctrl/Cmd+Enter` 发送同源真实请求，返回状态码、耗时、响应头与美化正文，写入类请求需二次确认。令牌只存 `sessionStorage`，只经 `Authorization` 头传输，不进 URL、草稿、日志或 `localStorage`；响应一律以 `textContent` + `createElement` 渲染，`web/src/` 不含 `innerHTML` / `outerHTML` / `insertAdjacentHTML` / `document.write`。
-- 三个视图：状态（`/healthz` 健康字段 + `/v1/decisions?limit=20` 最近决策，含刷新、加载与错误提示）、API 文档与图谱；`?view=docs` / `?view=graph` 可直达对应视图。图谱视图含索引新鲜度徽标、节点检索与类型过滤、粘性详情面板（血缘 / 属性 / 计算摘要 / 出边入边表格）、深度与方向有界的邻域探索、覆盖率进度与缺口清单，以及需二次确认的节点写入；表格为容器查询对象，窄于 560px 时逐格注入列名并堆叠，表头滚动时粘住，行链接支持上下方向键移动焦点。
+- 四个视图：状态（`/healthz` 健康字段 + `/v1/decisions?limit=20` 最近决策，含刷新、加载与错误提示）、API 文档、图谱与备份；`?view=docs` / `?view=graph` / `?view=backup` 可直达对应视图。图谱视图含索引新鲜度徽标、节点检索与类型过滤、粘性详情面板（血缘 / 属性 / 计算摘要 / 出边入边表格）、深度与方向有界的邻域探索、覆盖率进度与缺口清单，以及需二次确认的节点写入；表格为容器查询对象，窄于 560px 时逐格注入列名并堆叠，表头滚动时粘住，行链接支持上下方向键移动焦点。备份视图含调度状态与最近一次结果、归档表与下载、立即备份、上传、带二次确认的恢复表单与报告（计数 + 前 100 条动作），令牌同样只经 `Authorization` 头。
 - 13 种语言与 agenthub 一致：`en / zh / zh-TW / es / fr / de / it / ru / ja / ko / pt / ar / hi`。优先级 `?lang=` > localStorage(`agentmem.lang`) > 浏览器语言 > 英文；英文浅合并兜底，阿拉伯语 RTL 镜像 `<html lang|dir>`；界面文案与文档正文在 13 语言下均有各自译文。
 - light / dark 双主题共用纯黑白灰灰阶，不含任何色相；`index.html` 首屏脚本写 `data-theme`，未选择时跟随系统，仅显式切换持久化到 `agentmem.theme`；状态差异由亮度、描边、字重、形状与克制动效表达。
-- API 文档覆盖 `internal/handlers/http.go` 的 23 个 method+path 组合，含章节索引、分组端点表、可展开的请求/响应 JSON 样例，以及 Base URL、Content-Type、4 MiB 上限、`{"error":...}` 错误体、202/204/401/403/405/413/422/429/502 状态码、Bearer 令牌与权限范围、MCP 会话与协议版本头、`limit` 边界、无 CORS 响应头与无分页等通用约定；请求样例不出现 `subject` 字段（主体由服务端从令牌推导），出站 sidecar 线协议不属于对外 API。方法、路径、字段名、状态码与 JSON 样例在所有语言下逐字呈现。
+- API 文档覆盖 `internal/handlers/http.go` 的 28 个 method+path 组合，含章节索引、分组端点表、可展开的请求/响应 JSON 样例，以及 Base URL、Content-Type、4 MiB 上限、`{"error":...}` 错误体、202/204/401/403/405/409/413/415/422/429/502 状态码、Bearer 令牌与权限范围、MCP 会话与协议版本头、`limit` 边界、无 CORS 响应头与无分页等通用约定；请求样例不出现 `subject` 字段（主体由服务端从令牌推导），出站 sidecar 线协议不属于对外 API。方法、路径、字段名、状态码与 JSON 样例在所有语言下逐字呈现。
 - 页面级 CSP 为 `default-src 'none'`，仅允许同源脚本/样式与同源 `connect-src`，唯一的内联首屏主题脚本以 SHA-256 摘要白名单放行。由二进制托管时，`serve` 启动期从内嵌 `index.html` 现算该摘要并组装响应头（Go 头与页面永不失配）；`web/index.html` 的 `Content-Security-Policy` meta 保留为纯静态托管时的兜底，`web/tests/security.test.mjs` 校验哈希与脚本文本一致、无外链资源与内联事件处理器。
-- Node 内置 `node:test` 套件（零新增依赖）：语言目录、译文完整性与英文兜底、端点表与后端路由一致性、try-it 的 URL/头部构造与写入确认、图请求构造（URL/头部/载荷/覆盖率与新鲜度派生）、单色守卫、主题解析/持久化、DOM 冒烟（三视图切换、示例展开、图谱结果与节点详情、RTL、主题切换）；CI 的 web job 执行 `bun test`、`bun run build`，并用 `git diff --exit-code -- internal/webui/dist` 阻止陈旧产物发布。
+- Node 内置 `node:test` 套件（零新增依赖）：语言目录、译文完整性与英文兜底、端点表与后端路由一致性、try-it 的 URL/头部构造与写入确认、图请求构造（URL/头部/载荷/覆盖率与新鲜度派生）、备份请求构造（状态/创建/下载/上传/恢复确认）、单色守卫、主题解析/持久化、DOM 冒烟（四视图切换、示例展开、图谱结果与节点详情、备份归档与恢复报告、RTL、主题切换）；CI 的 web job 执行 `bun test`、`bun run build`，并用 `git diff --exit-code -- internal/webui/dist` 阻止陈旧产物发布。
 - 页面不输出日志、不记录 API 响应正文；示例仅用占位值，不含正文、PII 或凭据。
 - Web 渲染质量采用 [pbakaus/impeccable](https://github.com/pbakaus/impeccable) 检查与优化：`make web-audit` 对 `web/` 做源码级 `impeccable detect`（无需浏览器），完整元素级规则（对比度、过小字号、间距）需运行中站点加本地 Chrome/Edge（`cd web && bun run dev` 后 `bun run audit:live`）。保持单色不变式，刻意避免 `.notice` 侧边强调边框等已知「AI 痕迹」；共享配置 `web/.impeccable/config.json`（关闭遥测），临时缓存被 `.gitignore` 排除。
 
 ## 9. 安全基线
 
 - 身份：`Authorization: Bearer <token>`；令牌以 SHA-256 摘要配置（`AGENTMEM_AUTH_TOKENS`），比较为常量时间，原始令牌不进入配置文件、日志或错误。主体与权限由服务端推导，请求体/查询串中的 `subject` 一律忽略。
-- 授权：`knowledge:read` / `knowledge:write` / `migrate:run` / `audit:read` / `compute:run` / `graph:write` / `health:read` 七个权限映射到 23 条路由（`GET /healthz` 公开；图读复用 `knowledge:read`，图写单列 `graph:write`，重建投影用 `migrate:run`，`/mcp` 三个传输方法只要 `knowledge:read` 并在工具级再校验 scope）；缺令牌 `401`、缺权限或来源不允许 `403`、超限 `429`、私有文档无权限与不存在统一 `404`。
+- 授权：`knowledge:read` / `knowledge:write` / `migrate:run` / `audit:read` / `compute:run` / `graph:write` / `health:read` 七个权限映射到 28 条路由（`GET /healthz` 公开；图读复用 `knowledge:read`，图写单列 `graph:write`，重建投影与备份写入口用 `migrate:run`，备份读取与下载用 `audit:read`，`/mcp` 三个传输方法只要 `knowledge:read` 并在工具级再校验 scope）；缺令牌 `401`、缺权限或来源不允许 `403`、超限 `429`、私有文档无权限与不存在统一 `404`。
 - 隔离：`private` 文档仅 owner 可读（`acl` 表显式授权优先），匿名写入拒绝，覆盖 CLI 路径；写入不得把 `owner` 指定为他人。
 - 出向：`AGENTMEM_EGRESS_ALLOWED_HOSTS` 主机白名单（裸名匹配自身、`*.x` 仅匹配子域），私网/回环/链路本地 IP 字面量须逐字点名，重定向逐跳复检且禁止 TLS 降级。
 - 资源：请求体 4 MiB、文档 8 MiB、frontmatter 1 MiB、YAML 节点/深度/别名与 bundle 条目数、资源 1 MiB 均有上限；`top_k` ≤ 100，`limit` 1–1000；服务端读头/读/写/空闲超时与 1 MiB 头上限，退出时优雅关闭。
@@ -104,3 +104,12 @@
 完整管理台（写入 / RBAC 管理界面、多租户运维面板）；LLM 自动建模（profiling、外键推断、列 embedding）、图算法服务端计算（社区发现、PageRank）、三元组级细粒度授权与图数据库后端；Go 二进制内直接链接四个 Python 引擎的原生 SDK（由 sidecar 承担 `sdk_boundary`）；自动 commit/push 源码仓库；跨组织知识同步协议；前端框架/组件库与 CDN 资源。
 
 自 v0.2.0 起，"二进制内嵌控制台"与"交互式 try-it 工作台"属于已实现范围（见第 8 节），不再列为非目标；`bigquery` / `dbt` / `python` / `looker` 经声明式 sidecar 真实执行（见第 5 节），也不再是非目标。
+
+## 12. 数据备份与恢复
+
+- 归档：单个 `.tar.gz`，首成员 `manifest.json`（格式、版本、创建时间、`git_head`、计数、成员 `size`/`sha256`），随后 `metadata.json`（`concepts_meta` / `acl` / `engine_fingerprints` / `migration_cursors`）与 `bundle.tar`（完整 OKF+Git 根目录，含 `.git` 历史与资源文件）。归档名固定为 `agentmem-backup-YYYYMMDDTHHMMSSmmmZ.tar.gz`（UTC 毫秒），同秒重复触发不互相覆盖。RAG 投影、图邻接索引、pgvector、`decisions` 与 `computation_runs` 不进归档。
+- 校验：`verify-backup`、上传与恢复都按 manifest 逐成员核对名称、大小与 sha256；拒绝重复/未知成员、绝对路径、`..`、反斜杠、NUL、硬链接/符号链接、成员数与解压总量超限（16 GiB）；上传上限 4 GiB，内容类型必须 `application/gzip`。归档不加密、不签名，目录 `0700`、文件 `0600`，不含 `.env`、DSN、令牌或审计流水。
+- 恢复：`auto`（默认；目标正文与 concept 元数据均为空时选 `exact`，否则 `merge`）、`exact`（空目标或 `--force`；整目录原子换入并重新打开 OKF/Git，四张表 `Replace` 导入，逐概念报告 `mismatched`）与 `merge`（逐概念按 `content_hash` 决策，默认归档赢，可选 `skip`/`fail`；正文经 `OKFStore.Put` 重写，只导入 ACL/指纹/游标）。`--dry-run` 只计算报告不写盘；报告含 `applied`/`skipped`/`conflicts`/`mismatched`/`metadata`/≤100 条动作与 `reindex_required`。
+- 入口：CLI `backup` / `backups` / `restore` / `verify-backup`；HTTP `GET|POST /v1/backup`、`GET|PUT /v1/backup/archive`、`POST /v1/backup/restore`（读 `audit:read`、写 `migrate:run`，忙 `409`、超限 `413`、类型不符 `415`、损坏 `400`、不存在 `404`）；控制台第 4 个视图 `?view=backup`。三者共享同一 `service` 用例与进程内单飞，无跨进程锁（CLI 与 `serve` 同时操作需先停写）。
+- 定时：`AGENTMEM_BACKUP_ENABLED`（默认 `false`）、`INTERVAL_MS`（60 000–604 800 000，默认 6 小时）、`DIR`（默认 `./data/backups`，不得位于 `git.root` 内）、`KEEP`（1–365，默认 7）；`serve` 启用时启动调度器，退出 `Stop()`，失败只告警不拖垮服务，按名称倒序裁剪。详见 [docs/backup.md](./docs/backup.md)。
+- 验收：`make cover` 全包 100%（含 `internal/backup`）；e2e 覆盖归档产物与 manifest、篡改拒绝、exact 往返、merge + dry-run + 归档赢、非法/不存在恢复、配置边界、五条路由的鉴权/路径/冲突边界（4 GiB 上传 `413` 由包内单测覆盖，e2e 不传多 GiB 请求体）；定时调度由包内单测覆盖（最短间隔 60s，不做秒级 e2e）。

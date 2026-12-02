@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"agentmem/internal/auth"
+	"agentmem/internal/backup"
 	"agentmem/internal/compute"
 	"agentmem/internal/config"
 	"agentmem/internal/eval"
@@ -43,6 +44,10 @@ Commands:
   validate    Validate configuration
   eval        Run ranking/routing evaluation on a JSONL dataset
   graph       Query or write the knowledge graph (run "graph help")
+  backup      Write one portable archive (metadata + OKF+Git bundle)
+  backups     List the archives in the configured backup directory
+  restore     Restore an archive (exact or merge)
+  verify-backup  Verify an archive without reading the configuration
   mcp         Serve MCP over stdio (for Claude Desktop, Cursor and similar)
 `
 
@@ -78,6 +83,14 @@ func Run(args []string, out io.Writer) error {
 		return cmdEval(args[1:], out)
 	case "graph":
 		return cmdGraph(args[1:], out)
+	case "backup":
+		return cmdBackup(args[1:], out)
+	case "backups":
+		return cmdBackups(args[1:], out)
+	case "restore":
+		return cmdRestore(args[1:], out)
+	case "verify-backup":
+		return cmdVerifyBackup(args[1:], out)
 	case "mcp":
 		return cmdMCP(args[1:], out)
 	default:
@@ -121,6 +134,29 @@ var (
 	newConsole      = webui.New
 )
 
+// backupScheduler is the periodic loop cmdServe owns when backups are enabled.
+type backupScheduler interface {
+	Start(context.Context)
+	Stop()
+}
+
+// startBackupScheduler is a seam: serve must start the loop only when the
+// feature is on and always stop it on shutdown.
+var startBackupScheduler = func(svc *service.KnowledgeService) backupScheduler {
+	return backup.NewScheduler(backup.SchedulerOptions{
+		Interval: time.Duration(svc.Config.Backup.IntervalMS) * time.Millisecond,
+		Run:      backupRun(svc),
+	})
+}
+
+// backupRun is the scheduler's tick: one archive with the configured retention.
+func backupRun(svc *service.KnowledgeService) func(context.Context) error {
+	return func(ctx context.Context) error {
+		_, err := svc.CreateBackup(ctx, backup.CreateOptions{})
+		return err
+	}
+}
+
 // runner is the part of *http.Server the serve loop needs.
 type runner interface {
 	ListenAndServe() error
@@ -150,6 +186,11 @@ func cmdServe(args []string, out io.Writer) error {
 		return err
 	}
 	defer svc.Close()
+	if cfg.Backup.Enabled {
+		scheduler := startBackupScheduler(svc)
+		scheduler.Start(context.Background())
+		defer scheduler.Stop()
+	}
 	opts, err := serverOptions(cfg, authenticator)
 	if err != nil {
 		return err

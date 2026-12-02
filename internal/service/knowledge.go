@@ -89,6 +89,7 @@ type KnowledgeService struct {
 	Graph          graph.Query
 	GraphWriter    *graph.Writer
 	GraphProjector *graph.Projector
+	backup         backupState
 	closer         func() error
 }
 
@@ -139,6 +140,14 @@ func Assemble(ctx context.Context, cfg *config.Config) (*KnowledgeService, error
 	}
 	if closer == nil {
 		closer = func() error { return nil }
+	}
+	// Fail closed at assembly: an enabled schedule with nowhere to export the
+	// metadata snapshot would start and then fail every interval.
+	if cfg.Backup.Enabled {
+		if _, ok := m.(meta.BackupStore); !ok {
+			_ = closer()
+			return nil, fmt.Errorf("service: backup is enabled but the metadata store does not implement BackupStore")
+		}
 	}
 	registry := adapter.NewRegistry()
 	if err := registerBridges(registry); err != nil {

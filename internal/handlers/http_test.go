@@ -64,6 +64,7 @@ func newTestService(t *testing.T) *service.KnowledgeService {
 	t.Helper()
 	cfg := config.Default()
 	cfg.Git.Root = filepath.Join(t.TempDir(), "bundle")
+	cfg.Backup.Dir = filepath.Join(t.TempDir(), "backups")
 	writeHandlerBundle(t, cfg.Git.Root)
 	svc, err := service.Assemble(context.Background(), cfg)
 	if err != nil {

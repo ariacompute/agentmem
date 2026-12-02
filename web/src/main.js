@@ -20,6 +20,16 @@ import { renderStatus } from './views/status.js'
 import { loadStatusSnapshot } from './views/status-loader.js'
 import { cleanupDocs, renderDocs } from './views/docs.js'
 import { initialGraphState, renderGraph } from './views/graph.js'
+import { initialBackupState, renderBackup } from './views/backup.js'
+import {
+  archiveNameFromFile,
+  createRequest,
+  downloadRequest,
+  restoreRequest,
+  saveBlob,
+  statusRequest,
+  uploadRequest,
+} from './lib/api-backup.js'
 
 const root = document.getElementById('app')
 
@@ -36,7 +46,10 @@ const docsState = { open: {}, drafts: {} }
 // The graph view keeps its selection, filters and probe results across the
 // shell's re-renders, exactly like the docs drafts above.
 const graphState = initialGraphState()
-const VIEWS = ['status', 'docs', 'graph']
+// Backup keeps its scheduler snapshot, archive list, restore form and report
+// across the shell's re-renders, like the graph selection above.
+const backupState = initialBackupState()
+const VIEWS = ['status', 'docs', 'graph', 'backup']
 const initialView =
   typeof window !== 'undefined' && window.location
     ? new URLSearchParams(window.location.search).get('view')
@@ -102,22 +115,24 @@ function buildTopbar() {
     ['status', 'navStatus'],
     ['docs', 'navDocs'],
     ['graph', 'navGraph'],
+    ['backup', 'navBackup'],
   ]) {
-    const label = id === 'graph' ? t('graph', key) : t('shell', key)
+    const label = id === 'graph' ? t('graph', key) : id === 'backup' ? t('backup', key) : t('shell', key)
     tabs.appendChild(
       button(label, `tab${view === id ? ' active' : ''}`, () => {
         view = id
         langMenuOpen = false
         render()
         if (id === 'graph' && !graphState.loaded) loadGraph()
+        if (id === 'backup' && !backupState.loaded) loadBackups()
       }),
     )
   }
   inner.appendChild(tabs)
 
   const actions = el('div', 'topbar-actions')
-  if (view === 'status') {
-    const refresh = button('', 'icon-btn', loadStatus)
+  if (view === 'status' || view === 'backup') {
+    const refresh = button('', 'icon-btn', view === 'status' ? loadStatus : loadBackups)
     refresh.setAttribute('aria-label', t('shell', 'refresh'))
     refresh.title = t('shell', 'refresh')
     refresh.appendChild(el('span', 'theme-glyph', '↻'))
@@ -135,18 +150,18 @@ function buildTopbar() {
 function buildPageHead() {
   const head = el('div', 'page-head')
   const row = el('div', 'page-title-row')
-  const title =
-    view === 'status'
-      ? t('shell', 'statusHeadTitle')
-      : view === 'graph'
-        ? t('graph', 'headTitle')
-        : t('api', 'pageTitle')
-  const sub =
-    view === 'status'
-      ? t('shell', 'statusHeadSub')
-      : view === 'graph'
-        ? t('graph', 'headSub')
-        : t('api', 'pageSub')
+  let title = t('api', 'pageTitle')
+  let sub = t('api', 'pageSub')
+  if (view === 'status') {
+    title = t('shell', 'statusHeadTitle')
+    sub = t('shell', 'statusHeadSub')
+  } else if (view === 'graph') {
+    title = t('graph', 'headTitle')
+    sub = t('graph', 'headSub')
+  } else if (view === 'backup') {
+    title = t('backup', 'headTitle')
+    sub = t('backup', 'headSub')
+  }
   row.appendChild(el('h1', null, title))
   head.appendChild(row)
   head.appendChild(el('p', 'page-sub', sub))
@@ -184,6 +199,8 @@ function render() {
     renderStatus(host, statusState)
   } else if (view === 'graph') {
     renderGraph(host, graphState, graphActions)
+  } else if (view === 'backup') {
+    renderBackup(host, backupState, backupActions)
   } else {
     renderDocs(host, docsState, {
       onToggle: (key) => {
@@ -423,6 +440,136 @@ const graphActions = {
   onSave: saveGraphNode,
 }
 
+/** One authenticated JSON call against a backup endpoint. */
+async function callBackup(request) {
+  const response = await fetch(request.url, request.init)
+  let data = null
+  try {
+    data = await response.json()
+  } catch (error) {
+    data = null
+  }
+  if (!response.ok) {
+    const detail = data && typeof data.error === 'string' ? data.error : `HTTP ${response.status}`
+    throw new Error(detail)
+  }
+  return data
+}
+
+function backupFail(err) {
+  backupState.error = t('shell', 'apiError') + (err && err.message ? err.message : '')
+}
+
+/** Reads the scheduler snapshot and the archive list in one request. */
+async function loadBackups() {
+  backupState.busy = 'load'
+  if (view === 'backup') render()
+  try {
+    const data = await callBackup(statusRequest(readToken()))
+    if (!data || typeof data !== 'object' || Array.isArray(data)) {
+      throw new Error(t('shell', 'badStatus'))
+    }
+    backupState.status = data.status && typeof data.status === 'object' ? data.status : {}
+    backupState.archives = Array.isArray(data.archives) ? data.archives : []
+    backupState.error = ''
+  } catch (err) {
+    backupFail(err)
+  }
+  backupState.busy = ''
+  backupState.loaded = true
+  if (view === 'backup') render()
+}
+
+async function createBackup() {
+  backupState.busy = 'create'
+  if (view === 'backup') render()
+  try {
+    await callBackup(createRequest(readToken()))
+    backupState.error = ''
+  } catch (err) {
+    backupFail(err)
+  }
+  backupState.busy = ''
+  await loadBackups()
+}
+
+async function uploadArchive() {
+  const { uploadFile, uploadName } = backupState
+  if (!uploadFile || !uploadName) return
+  backupState.busy = 'upload'
+  if (view === 'backup') render()
+  try {
+    await callBackup(uploadRequest(uploadName, uploadFile, readToken()))
+    backupState.uploadFile = null
+    backupState.uploadName = ''
+    backupState.error = ''
+  } catch (err) {
+    backupFail(err)
+  }
+  backupState.busy = ''
+  await loadBackups()
+}
+
+async function downloadArchive(name) {
+  if (!name) return
+  backupState.busy = 'download'
+  if (view === 'backup') render()
+  try {
+    const request = downloadRequest(name, readToken())
+    const response = await fetch(request.url, request.init)
+    if (!response.ok) {
+      let detail = `HTTP ${response.status}`
+      try {
+        const data = await response.json()
+        if (data && typeof data.error === 'string') detail = data.error
+      } catch (error) {
+        // A binary error page still answers with the status code.
+      }
+      throw new Error(detail)
+    }
+    const blob = await response.blob()
+    if (!saveBlob(blob, name)) throw new Error(t('shell', 'badStatus'))
+    backupState.error = ''
+  } catch (err) {
+    backupFail(err)
+  }
+  backupState.busy = ''
+  if (view === 'backup') render()
+}
+
+async function restoreBackup(name) {
+  backupState.form.name = name
+  backupState.busy = 'restore'
+  if (view === 'backup') render()
+  try {
+    backupState.report = await callBackup(restoreRequest({ ...backupState.form, name }, readToken()))
+    backupState.error = ''
+  } catch (err) {
+    backupState.report = null
+    backupFail(err)
+  }
+  backupState.busy = ''
+  if (view === 'backup') render()
+}
+
+const backupActions = {
+  onRetry: loadBackups,
+  onCreate: createBackup,
+  onPick: (file) => {
+    backupState.uploadFile = file || null
+    backupState.uploadName = archiveNameFromFile(file && file.name ? file.name : '')
+  },
+  onUploadName: (value) => {
+    backupState.uploadName = value
+  },
+  onUpload: uploadArchive,
+  onDownload: downloadArchive,
+  onForm: (field, value) => {
+    backupState.form[field] = value
+  },
+  onRestore: restoreBackup,
+}
+
 initTheme()
 initLang()
 onLangChange(() => render())
@@ -430,3 +577,4 @@ onThemeChange(() => render())
 render()
 loadStatus()
 if (view === 'graph') loadGraph()
+if (view === 'backup') loadBackups()

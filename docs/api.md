@@ -1,6 +1,6 @@
 # HTTP API
 
-本文是 agentmem 的 HTTP 接口契约：同一个监听端口上提供 23 条方法+路径组合、内嵌控制台与
+本文是 agentmem 的 HTTP 接口契约：同一个监听端口上提供 28 条方法+路径组合、内嵌控制台与
 `/mcp` 传输。源码位置与权威顺序如下：
 
 | 内容 | 权威位置 |
@@ -10,9 +10,10 @@
 | 请求/响应结构 | `internal/handlers`、`internal/service`、`internal/router`、`internal/graph`、`internal/meta` |
 | 控制台端点表 | `web/src/lib/api-content.js`（与本文同一批组合） |
 
-`web/tests/api-content.test.mjs` 把 23 条方法+路径逐条钉住，服务端新增或改名路由而控制台没跟上
+`web/tests/api-content.test.mjs` 把 28 条方法+路径逐条钉住，服务端新增或改名路由而控制台没跟上
 会直接失败。MCP 协议细节见 [mcp.md](./mcp.md)，身份与威胁模型见 [security.md](./security.md)，
-计算契约见 [computations.md](./computations.md)，图语义见 [graph.md](./graph.md)。
+计算契约见 [computations.md](./computations.md)，图语义见 [graph.md](./graph.md)，
+备份与恢复见 [backup.md](./backup.md)。
 
 ## 1. 端点总表
 
@@ -41,8 +42,13 @@
 | `POST` | `/mcp` | `knowledge:read` | MCP JSON-RPC 传输（Streamable HTTP） |
 | `GET` | `/mcp` | `knowledge:read` | 为会话打开事件流 |
 | `DELETE` | `/mcp` | `knowledge:read` | 关闭会话与事件流（`204`） |
+| `GET` | `/v1/backup` | `audit:read` | 备份调度状态、最近一次结果与归档列表 |
+| `POST` | `/v1/backup` | `migrate:run` | 立即生成一个归档（`201`） |
+| `GET` | `/v1/backup/archive?name=` | `audit:read` | 按规范名称下载归档 |
+| `PUT` | `/v1/backup/archive?name=` | `migrate:run` | 原始 `application/gzip` 上传 |
+| `POST` | `/v1/backup/restore` | `migrate:run` | 按模式/冲突策略恢复归档 |
 
-另有两条匿名可读的控制台路径（不在 23 条之内）：`GET /` 与 `GET /assets/*`，见第 5 节。
+另有两条匿名可读的控制台路径（不在 28 条之内）：`GET /` 与 `GET /assets/*`，见第 5 节。
 
 `health:read` 是保留的权限名，当前没有任何路由要求它；`GET /healthz` 始终公开。
 
@@ -129,13 +135,15 @@ Authorization: Bearer <token>
 | 公开 | `GET /healthz`、`GET /`、`GET /assets/*` |
 | `knowledge:read` | `GET /v1/knowledge`、`POST /v1/query`、`GET /v1/concepts`、全部 `GET /v1/graph*`、`POST /v1/graph/answerability`、`POST /v1/graph/retrieve`、`POST`/`GET`/`DELETE /mcp` |
 | `knowledge:write` | `POST /v1/knowledge` |
-| `migrate:run` | `POST /v1/migrate`、`POST /v1/graph/index` |
-| `audit:read` | `GET /v1/decisions`、`GET /v1/computations` |
+| `migrate:run` | `POST /v1/migrate`、`POST /v1/graph/index`、`POST /v1/backup`、`PUT /v1/backup/archive`、`POST /v1/backup/restore` |
+| `audit:read` | `GET /v1/decisions`、`GET /v1/computations`、`GET /v1/backup`、`GET /v1/backup/archive` |
 | `compute:run` | `POST /v1/computations` |
 | `graph:write` | `PUT /v1/graph/node`、`POST /v1/graph/edges` |
 
 图读取复用 `knowledge:read`：能读正文就能读正文声明的边；写入口单列 `graph:write`，
 只读检索 Agent 无法经图接口改写知识。图重建归 `migrate:run`，因为它只重建投影、不产生新知识。
+备份读端点复用 `audit:read`（归档列表不读正文），创建/上传/恢复归 `migrate:run`；
+不新增权限码。
 `/mcp` 的读写分离发生在**工具级**：三个传输方法只要 `knowledge:read`，每个工具再校验自己的
 scope，见 [mcp.md](./mcp.md)。
 
@@ -875,7 +883,7 @@ curl -s -X POST http://127.0.0.1:8080/mcp \
   需要按新端点或新前缀发布。
 - **响应字段只增不改**：新增可选字段对旧客户端安全；删除或改变既有字段语义属于破坏性变更。
 - **错误文案是机器码**：`error` 字符串是稳定分类，客户端据状态码与文案分支；新增分类不改变旧值。
-- **控制台与服务端同源校验**：23 条方法+路径组合由 `web/tests/api-content.test.mjs` 钉住，
+- **控制台与服务端同源校验**：28 条方法+路径组合由 `web/tests/api-content.test.mjs` 钉住，
   权限矩阵由 `internal/handlers/security.go` 的 `routePermissions` 单点维护，新增路由两处都要改。
-- **验收路径**：`make e2e` 离线驱动真实二进制，覆盖 23 条路由、图读写、鉴权与图 scope 矩阵、
-  MCP 两条传输与控制台，见 [e2e.md](./e2e.md)。
+- **验收路径**：`make e2e` 离线驱动真实二进制，覆盖 28 条路由、图读写、备份与恢复、鉴权与
+  scope 矩阵、MCP 两条传输与控制台，见 [e2e.md](./e2e.md)。

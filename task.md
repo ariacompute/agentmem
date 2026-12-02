@@ -207,6 +207,21 @@
 - [x] 文档：`docs/e2e.md` 用例矩阵、档位数与计数更新为 226 / `--no-gates` 220 行；`docs/testing.md` 登记静态守卫的覆盖边界。
 - [x] 验收：`go vet ./...`、`go test ./...`、`make cover`（全包 100%，7684/7684）、`make validate`、`make e2e`（`PASS=226 FAIL=0 SKIP=0`）与 `make e2e E2E_ARGS='--no-gates'`（`PASS=219 SKIP=1 TOTAL=220`）全绿。
 
+## 阶段 22 · 数据备份与恢复（v0.3.0）
+
+目标：给权威数据（OKF+Git 正文与历史 + 四张结构化元数据表）一套可校验、可迁移、可定时执行的
+单文件归档与恢复链路，CLI / HTTP / 控制台三入口共享同一 `service` 用例。
+
+- [x] `internal/meta`：`BackupState` / `BackupStore` 端口；`postgres_backup.go` 只读事务内按确定性顺序导出、写事务内批量 upsert（`Replace` 只清四张表，不碰审计）；`fake_backup.go` 合并/替换对应 map 并保留投影、图与审计，`FileFakeStore` 继续落盘。
+- [x] `internal/backup`：固定 v1 格式（manifest 首成员 + `metadata.json` + `bundle.tar`，逐成员 `size`/`sha256`）、临时文件 + `fsync` + `rename` 创建、按 manifest 校验（拒绝重复/未知成员、穿越、链接、超限）、`PlanMerge` / `InstallExact`、保留裁剪与进程内单飞调度器；文件系统与时钟经包级接缝注入，包内 100% 覆盖。
+- [x] `store.ApplyResource` 与 `service` 用例：`CreateBackup` / `ListBackups` / `ArchiveFile` / `ImportArchive` / `BackupStatus` / `RestoreBackup`；`create`/`upload`/`restore` 共享单飞；`exact` 换入后重新打开 `okf.Open` 与 `vcs.NewGit`（旧句柄缓存 `.git`），`merge` 走 `OKFStore.Put` 重写正文并只导入 ACL/指纹/游标；端口缺失时启用即 fail closed、关闭时手动备份返回稳定错误。
+- [x] 配置与 CLI：`AGENTMEM_BACKUP_ENABLED|INTERVAL_MS|DIR|KEEP` 进闭白名单与边界校验（`dir` 不得位于 `git.root` 内）；`backup` / `backups` / `restore` / `verify-backup` 四条命令，`serve` 在启用时启动 `backup.Scheduler` 并 `defer Stop()`。
+- [x] HTTP：五条路由（`GET|POST /v1/backup`、`GET|PUT /v1/backup/archive`、`POST /v1/backup/restore`），读 `audit:read`、写 `migrate:run`；下载/上传/创建/恢复解除该次请求超时；上传 `MaxBytesReader` 4 GiB、非 gzip `415`、超限 `413`、同名/忙 `409`、损坏 `400`、不存在 `404`；错误正文固定，日志只记类型。
+- [x] 控制台：`api-backup.js` 五个请求构造 + `views/backup.js` 第 4 视图（状态卡、归档表与下载、立即备份、上传、恢复表单 + 二次确认、报告面板）；13 语文案、端点表 23 → 28、`raw` try-it 说明、`statusGroups` 409/415；下载经 `fetch → Blob` 不把令牌放进 URL；`internal/webui/dist` 重建。
+- [x] 文档：新增 `docs/backup.md`；同步 `docs/api.md`、`docs/storage.md`（快照边界表）、`docs/security.md`（28 路由、上传/解压上限、归档路径校验、四条威胁）、`docs/architecture.md`（层位与备份/恢复数据流）、`docs/testing.md`（备份接缝）、`requirements.md` v0.3.0 与 §12、`README*`、三份发布说明与 `.env.example`。
+- [x] e2e：`C47`–`C51`、`F29`、`H84`–`H88`、`S28` 全部接入，`docs/e2e.md` 用例矩阵与计数同步；全量 `PASS=238 FAIL=0 SKIP=0`，`--no-gates` 为 232 行（231 pass + `SKIP G00`）。
+- [x] 验收：`go test ./...`、`make cover`（29 个包 100%，8916/8916 语句）、`go vet ./...`、`go build`、`make validate`、`make check-boundaries`、`make e2e`（238 条）、`cd web && bun test`（100 条 / 11 文件）、`bun run build`（产物哈希未变）、`bun run audit`（0 命中）全绿。
+
 ## 验收
 
 ```bash

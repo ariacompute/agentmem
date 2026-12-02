@@ -103,6 +103,33 @@ func NewHandler(svc *service.KnowledgeService, opts Options) http.Handler {
 		}
 		writeJSON(w, http.StatusOK, records)
 	})
+	mux.HandleFunc("/v1/backup", func(w http.ResponseWriter, r *http.Request) {
+		switch r.Method {
+		case http.MethodGet:
+			handleBackupStatus(w, r, svc)
+		case http.MethodPost:
+			handleBackupCreate(w, r, svc)
+		default:
+			methodNotAllowed(w)
+		}
+	})
+	mux.HandleFunc("/v1/backup/archive", func(w http.ResponseWriter, r *http.Request) {
+		switch r.Method {
+		case http.MethodGet:
+			handleBackupDownload(w, r, svc)
+		case http.MethodPut:
+			handleBackupUpload(w, r, svc)
+		default:
+			methodNotAllowed(w)
+		}
+	})
+	mux.HandleFunc("/v1/backup/restore", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			methodNotAllowed(w)
+			return
+		}
+		handleBackupRestore(w, r, svc)
+	})
 	mux.HandleFunc("/v1/concepts", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet {
 			methodNotAllowed(w)

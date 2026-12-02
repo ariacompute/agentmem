@@ -58,16 +58,17 @@ and a rule-first smart router.
   `AGENTMEM_MCP_TOKEN`, falls back to `--subject` + `--scopes` only while
   authentication is off, and refuses to start with neither.
 - **Interfaces**: JSON HTTP API (including `/v1/computations`, the
-  `/v1/graph*` family and the `/mcp` transport), twelve CLI commands (including
-  `compute`, `computations`, `graph` and `mcp`) and pure-function ranking and
-  routing evaluation. The endpoint contract is versioned in `docs/api.md`:
-  23 method+path pairs, the permission matrix, the error model and
-  request/response samples.
+  `/v1/graph*` family, `/v1/backup*` and the `/mcp` transport), sixteen CLI
+  commands (including `compute`, `computations`, `graph`, `backup`, `restore`
+  and `mcp`) and pure-function ranking and routing evaluation. The endpoint
+  contract is versioned in `docs/api.md`: 28 method+path pairs, the permission
+  matrix, the error model and request/response samples.
 - **Web console, compiled in**: a dependency-free ES module page with a status
-  view, an in-app HTTP API reference (23 method+path combinations) and a graph
+  view, an in-app HTTP API reference (28 method+path combinations), a graph
   view (index freshness, node search, sticky lineage and edge tables, bounded
-  neighbourhood walk, answerability meter), with request/response JSON samples,
-  conventions and error/status codes. Vite
+  neighbourhood walk, answerability meter) and a backup view (scheduler state,
+  archive table with download, create, upload and a confirmed restore form),
+  with request/response JSON samples, conventions and error/status codes. Vite
   writes straight into `internal/webui/dist` and `//go:embed` compiles it into
   the binary, so `serve` answers `GET /` and `/assets/*` on the same listener as
   the API — no reverse proxy, document root or second process. The page CSP is
@@ -80,8 +81,23 @@ and a rule-first smart router.
   switches the page off: with it set to `false`, `GET /`, `/assets/*` and
   unknown static paths answer JSON `404` once a request passes authentication
   (an unauthenticated request still gets `401` first while authentication is
-  on), while the 23 API routes, the permission matrix, rate limiting and
+  on), while the 28 API routes, the permission matrix, rate limiting and
   `GET /healthz` stay identical — an API-only deployment needs no rebuild.
+- **Backup and restore**: one `.tar.gz` per run (`manifest.json` first, then
+  `metadata.json` and `bundle.tar`) captures the OKF+Git bundle including `.git`
+  history plus `concepts_meta`, `acl`, `engine_fingerprints` and
+  `migration_cursors`; RAG projections, graph rows, vectors and audit streams
+  stay out and are rebuilt afterwards. Every member is verified against its
+  manifest `size` and SHA-256, extraction rejects traversal, links, duplicates
+  and the 16 GiB bound, uploads are capped at 4 GiB and archives are written
+  `0600` inside a `0700` directory. `exact` restores into an empty target
+  (reopening OKF and Git after the swap, reporting hash mismatches instead of
+  rewriting bodies), `merge` rewrites concepts through the normal write path
+  with archive-wins/skip/fail conflict policies, and `--dry-run` touches
+  nothing. The five new routes require `audit:read` for reads and `migrate:run`
+  for writes; CLI (`backup` / `backups` / `restore` / `verify-backup`), HTTP and
+  the console share one single-flight use case, and `serve` can run scheduled
+  backups with retention.
 - **Coverage gate**: `make cover` requires 100% statement coverage for every
   package in `go list ./...`, measured per package so a package covered only
   from another package's tests still fails. The PostgreSQL store is covered
@@ -113,7 +129,7 @@ and a rule-first smart router.
   files.
 - **Security hardening (breaking)**: a request can no longer assert its own
   identity. Bearer tokens are configured as SHA-256 digests, map to a subject
-  and scopes, and the seven-scope permission matrix covers all 23 routes
+  and scopes, and the seven-scope permission matrix covers all 28 routes
   (`401` / `403` / `429` are now part of the contract). Private bodies are
   readable only by their owner, and a denied read is indistinguishable from a
   missing document. Error bodies are redacted, outbound calls go through a host

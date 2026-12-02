@@ -5,9 +5,10 @@
 // `titleKey`, `bodyKey` and `groupKey` pointers cross into api-copy.js.
 //
 // This table mirrors internal/handlers/http.go. When a route changes there it
-// changes here too; web/tests/api-content.test.mjs pins the exact 23 method+path
-// combinations — including the /v1/graph* family and the three /mcp transport
-// methods — so the console cannot drift from the server.
+// changes here too; web/tests/api-content.test.mjs pins the exact 28 method+path
+// combinations — including the /v1/graph*, /v1/backup* and /mcp families and
+// the three /mcp transport methods — so the console cannot drift from the
+// server.
 //
 // The sidecar wire protocol in internal/bridges/httpbridge.go (/put, /query,
 // /delete) is an outbound channel to RAG engines, not part of this API.
@@ -67,11 +68,26 @@ export const graphLines = [
   'AGENTMEM_MCP_WRITE=false hides write tools; true registers put_knowledge · put_graph_node · append_graph_edge · run_computation · rebuild_graph_index, each gated by its own scope',
 ]
 
+/**
+ * Backup gates and the archive layout. Machine data again: scopes, environment
+ * switches, member names, limits and the archive naming rule.
+ */
+export const backupLines = [
+  'GET /v1/backup · POST /v1/backup · GET|PUT /v1/backup/archive · POST /v1/backup/restore',
+  'reads: audit:read   ·   create, upload, restore: migrate:run',
+  'archive: manifest.json + metadata.json + bundle.tar (OKF+Git including .git) · name agentmem-backup-YYYYMMDDTHHMMSSmmmZ.tar.gz',
+  'metadata snapshot: concepts_meta · acl · engine_fingerprints · migration_cursors (no audit streams, no projections)',
+  'upload: application/gzip, 4 GiB ceiling, verified before publish · download, upload and restore are not cut by the 30s write deadline',
+  'merge: archive wins by default (skip/fail optional) · exact needs an empty target or force · a report lists at most 100 actions',
+  'archives are not encrypted: directory 0700, file 0600 · responses never include a filesystem path',
+]
+
 /** Prose blocks on the overview section. Samples stay untranslated. */
 export const conventionBlocks = [
   { titleKey: 'baseUrlTitle', bodyKey: 'baseUrlBody', lines: serverBaseLines },
   { titleKey: 'conventionsTitle', bodyKey: 'conventionsBody', lines: headerLines },
   { titleKey: 'graphTitle', bodyKey: 'graphBody', lines: graphLines },
+  { titleKey: 'backupTitle', bodyKey: 'backupBody', lines: backupLines },
   { titleKey: 'errorFormatTitle', bodyKey: 'errorsBody', lines: errorLines },
 ]
 
@@ -81,13 +97,15 @@ export const endpointGroups = [
   { id: 'routing', groupKey: 'groupRouting' },
   { id: 'computation', groupKey: 'groupComputation' },
   { id: 'graph', groupKey: 'groupGraph' },
+  { id: 'backup', groupKey: 'groupBackup' },
 ]
 
 /**
- * The 23 method+path combinations served by NewHandler.
+ * The 28 method+path combinations served by NewHandler.
  * `request` is a JSON body for POST/PUT routes and a request line for
  * GET/DELETE routes. `response` is a JSON sample unless `json: false` marks a
- * transport that answers an event stream or 204 No Content.
+ * transport that answers an event stream, a binary body or 204 No Content.
+ * `raw: true` marks a binary transfer the JSON workbench cannot send.
  */
 export const endpoints = [
   {
@@ -526,6 +544,109 @@ data: {"jsonrpc": "2.0", "id": 1, "result": {}}`,
     request: 'DELETE /mcp',
     response: '204 No Content',
   },
+  {
+    group: 'backup',
+    method: 'GET',
+    path: '/v1/backup',
+    descKey: 'epBackupStatus',
+    statuses: ['200', '400', '401', '403', '405', '429', '500'],
+    request: 'GET /v1/backup',
+    response: `{
+  "status": {
+    "scheduled": true,
+    "interval_ms": 21600000,
+    "keep": 7,
+    "running": false,
+    "last": { "at": "2026-12-02T10:15:00Z", "status": "ok", "bytes": 1234567 },
+    "max_upload_bytes": 4294967296
+  },
+  "archives": [
+    {
+      "name": "agentmem-backup-20261202T101500123Z.tar.gz",
+      "created_at": "2026-12-02T10:15:00.123Z",
+      "size_bytes": 1234567,
+      "git_head": "0abcdef",
+      "counts": { "concepts": 12, "acl": 12, "fingerprints": 2, "cursors": 1, "bodies": 12 }
+    }
+  ]
+}`,
+  },
+  {
+    group: 'backup',
+    method: 'POST',
+    path: '/v1/backup',
+    descKey: 'epBackupCreate',
+    statuses: ['201', '400', '401', '403', '405', '409', '429', '500'],
+    request: `{}`,
+    response: `{
+  "name": "agentmem-backup-20261202T101500123Z.tar.gz",
+  "created_at": "2026-12-02T10:15:00.123Z",
+  "size_bytes": 1234567,
+  "git_head": "0abcdef",
+  "counts": { "concepts": 12, "acl": 12, "fingerprints": 2, "cursors": 1, "bodies": 12 }
+}`,
+  },
+  {
+    group: 'backup',
+    method: 'GET',
+    path: '/v1/backup/archive',
+    descKey: 'epBackupDownload',
+    json: false,
+    raw: true,
+    statuses: ['200', '400', '401', '403', '404', '405', '429', '500'],
+    request: 'GET /v1/backup/archive?name=agentmem-backup-20261202T101500123Z.tar.gz',
+    response: 'application/gzip · 1234567 bytes · Content-Disposition: attachment',
+  },
+  {
+    group: 'backup',
+    method: 'PUT',
+    path: '/v1/backup/archive',
+    descKey: 'epBackupUpload',
+    json: false,
+    raw: true,
+    statuses: ['201', '400', '401', '403', '405', '409', '413', '415', '429', '500'],
+    request: `PUT /v1/backup/archive?name=agentmem-backup-20261202T101500123Z.tar.gz
+Content-Type: application/gzip
+
+<binary .tar.gz body>`,
+    response: `{
+  "name": "agentmem-backup-20261202T101500123Z.tar.gz",
+  "created_at": "2026-12-02T10:15:00.123Z",
+  "size_bytes": 1234567,
+  "git_head": "0abcdef",
+  "counts": { "concepts": 12, "acl": 12, "fingerprints": 2, "cursors": 1, "bodies": 12 }
+}`,
+  },
+  {
+    group: 'backup',
+    method: 'POST',
+    path: '/v1/backup/restore',
+    descKey: 'epBackupRestore',
+    statuses: ['200', '400', '401', '403', '405', '409', '429', '500'],
+    request: `{
+  "name": "agentmem-backup-20261202T101500123Z.tar.gz",
+  "mode": "merge",
+  "conflict": "archive",
+  "dry_run": true,
+  "force": false
+}`,
+    response: `{
+  "mode": "merge",
+  "dry_run": true,
+  "source": {
+    "created_at": "2026-12-02T10:15:00.123Z",
+    "git_head": "0abcdef",
+    "counts": { "concepts": 12, "acl": 12, "fingerprints": 2, "cursors": 1, "bodies": 12 }
+  },
+  "applied": 12,
+  "skipped": 0,
+  "conflicts": 1,
+  "mismatched": 0,
+  "metadata": { "concepts": 0, "acl": 12, "fingerprints": 2, "cursors": 1 },
+  "actions": [{ "concept_id": "concepts/example", "action": "apply" }],
+  "reindex_required": true
+}`,
+  },
 ]
 
 /**
@@ -576,11 +697,27 @@ export const tryMeta = {
   // raw response (an event stream or an empty 204).
   'GET /mcp': { write: false, query: {} },
   'DELETE /mcp': { write: false, query: {} },
+  // Backup: the two archive transports carry (or return) a gzip body, so the
+  // JSON workbench explains them instead of sending a malformed request.
+  'GET /v1/backup': { write: false, query: {} },
+  'POST /v1/backup': { write: true, query: {} },
+  'GET /v1/backup/archive': {
+    write: false,
+    raw: true,
+    query: { name: 'agentmem-backup-20261202T101500123Z.tar.gz' },
+  },
+  'PUT /v1/backup/archive': {
+    write: true,
+    raw: true,
+    query: { name: 'agentmem-backup-20261202T101500123Z.tar.gz' },
+  },
+  'POST /v1/backup/restore': { write: true, query: {} },
 }
 
 /** Status rows for the errors section. `codes` is a wire-level hint. */
 export const statusGroups = [
   { status: '200', descKey: 'status200', codes: 'ok' },
+  { status: '201', descKey: 'status201', codes: 'created' },
   // JSON-RPC notifications have no id and therefore no result body.
   { status: '202', descKey: 'status202', codes: 'accepted / notification' },
   { status: '204', descKey: 'status200', codes: 'MCP session closed' },
@@ -589,7 +726,9 @@ export const statusGroups = [
   { status: '403', descKey: 'status403', codes: 'missing scope / origin' },
   { status: '404', descKey: 'status404', codes: 'not found / refused' },
   { status: '405', descKey: 'status405', codes: 'method not allowed' },
+  { status: '409', descKey: 'status409', codes: 'busy / archive exists' },
   { status: '413', descKey: 'status413', codes: 'body too large' },
+  { status: '415', descKey: 'status415', codes: 'unsupported media type' },
   { status: '422', descKey: 'status422', codes: 'unsupported / attestation / ontology' },
   { status: '429', descKey: 'status429', codes: 'client rate limit' },
   { status: '500', descKey: 'status500', codes: 'store / router' },

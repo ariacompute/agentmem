@@ -61,6 +61,11 @@ export function isWrite(meta) {
   return Boolean(meta && meta.write)
 }
 
+/** True for a binary transport the JSON workbench cannot exercise. */
+export function isRaw(meta) {
+  return Boolean(meta && meta.raw)
+}
+
 /** True while a write route is still unconfirmed. */
 export function needsConfirm(meta, confirmed) {
   return isWrite(meta) && !confirmed

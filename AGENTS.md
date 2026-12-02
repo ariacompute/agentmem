@@ -7,12 +7,18 @@ Read this before modifying the repository. Detailed docs live under `docs/`.
 A Go 1.27.3 service: OKF+Git canonical knowledge bodies, PostgreSQL/GORM for
 server-side structured state, pluggable RAG adapters, and a rule-first smart
 router with an AFM-D System One fallback. `web/` is a dependency-free ES module
-console (status + HTTP API docs + try-it workbench) bundled into
+console (status + HTTP API docs + graph + backup + try-it workbench) bundled into
 `internal/webui/dist` and embedded in the binary, which serves it on the same
 listener as the API. `AGENTMEM_CONSOLE_ENABLED=false` answers JSON `404` for the
 page and its assets once a request passes authentication (an unauthenticated
 request still gets `401` first while authentication is on), which is the
 supported pure-API posture.
+
+Backups are one `.tar.gz` per run (`manifest.json` + `metadata.json` +
+`bundle.tar` with `.git`), created and restored through `internal/backup` and the
+`meta.BackupStore` port. CLI (`backup` / `backups` / `restore` /
+`verify-backup`), HTTP (`/v1/backup*`) and the console view share the same
+service use case. See `docs/backup.md`.
 
 The same binary is also an MCP server: `internal/mcp` holds the JSON-RPC core,
 tool registry and session table, `POST`/`GET`/`DELETE /mcp` is its Streamable
@@ -25,7 +31,7 @@ HTTP transport, and `agentmem mcp` is its stdio transport. Both share one
 auth / safepath / netsafe / okf / meta / config (L0, zero internal deps)
   -> vcs / adapter / bridges
   -> plugins (engine packages + manifest)
-  -> router / eval / compute / graph
+  -> router / eval / compute / graph / backup
   -> mcp (protocol core; consumes ports, imports nothing above service)
   -> service
   -> handlers / cli
@@ -36,6 +42,10 @@ Ports are defined where they are consumed. `gorm` may only be imported inside
 `internal/meta`; no `*gorm.DB` in any port signature. `compute.SQLExecutor` is a
 `meta` port so its GORM implementation stays in L1 without an upward import.
 Attested Computation bodies live in OKF+Git; PostgreSQL stores only verdicts.
+`internal/backup` imports only `meta` / `okf` / `safepath` and the standard
+library (never `store` / `service` / `handlers`): the archive format, creation,
+verification, restore planning, retention and scheduler live there, while
+`service` composes them with the metadata export/import and the OKF/Git reopen.
 
 Three security leaf packages are standard-library only, so they never create an
 upward import: `internal/auth` (consumed by `handlers` / `cli`),
@@ -63,6 +73,18 @@ upward import: `internal/auth` (consumed by `handlers` / `cli`),
   discardable and rebuilt from Git. Only a declared edge type with mismatched
   endpoint types is rejected (`422`) — unknown types and dangling targets warn.
   Graph reads never bypass `CheckACL`, and `/mcp` reads never bypass it either.
+- **Backups carry authoritative data only.** An archive is the OKF+Git bundle
+  (including `.git`) plus `concepts_meta` / `acl` / `engine_fingerprints` /
+  `migration_cursors`. RAG projections, `graph_nodes` / `graph_edges`, vectors,
+  `decisions` and `computation_runs` are never exported and are rebuilt or kept
+  after restore. Every member is verified against the manifest `size` + `sha256`;
+  extraction rejects traversal, links, duplicates and the 16 GiB bound, and
+  uploads are capped at 4 GiB. Archives are unencrypted (`0700` / `0600`) and
+  must never contain `.env`, DSNs, tokens or audit rows. `exact` replaces the
+  bundle and must reopen `okf` / `vcs` (old handles cache the replaced `.git`);
+  `merge` rewrites bodies through `OKFStore.Put` and imports only ACL,
+  fingerprints and cursors. Concurrency is one in-process single-flight slot —
+  there is no cross-process lock, so CLI and `serve` must not write at once.
 - **MCP write tools are off by default.** `/mcp` (Streamable HTTP) and
   `agentmem mcp` (stdio) share one protocol core in `internal/mcp`. Read tools
   are always listed; write tools are registered only when
@@ -172,6 +194,11 @@ make check-trust-store # offline eMudhra/emSign CA fingerprint scan
 cd web && bun test  # offline node:test suites, zero extra dependencies
 cd web && bun run build  # rebuild internal/webui/dist (the embedded console)
 make web-verify  # rebuild and fail if internal/webui/dist is stale
+
+# backup / restore (writes data/backups; default keep 7)
+agentmem backup  --env .env [--out DIR] [--keep N]
+agentmem restore --env .env --in NAME|PATH [--mode auto|exact|merge] [--dry-run] [--force]
+agentmem verify-backup --in FILE
 ```
 
 ## Where to look
@@ -193,6 +220,7 @@ make web-verify  # rebuild and fail if internal/webui/dist is stale
 | Write / read / migrate | `internal/router/write.go`, `read.go`, `migrate.go` |
 | Assembly | `internal/service/knowledge.go` |
 | MCP server (protocol, tools, sessions, both transports) | `internal/mcp/`, `internal/handlers/mcp.go`, `internal/handlers/mcp_http.go`, `internal/cli/mcp.go`, `internal/service/mcp_backend.go`, `docs/mcp.md` |
+| Backup & restore (archive, verify, scheduler, metadata port) | `internal/backup/`, `internal/meta/backup.go`, `internal/service/backup.go`, `internal/handlers/backup.go`, `internal/cli/backup.go`, `docs/backup.md` |
 | API / CLI | `internal/handlers/http.go`, `internal/cli/root.go` |
 | Authentication & permissions | `internal/auth/auth.go`, `internal/handlers/security.go` |
 | Path safety | `internal/safepath/safepath.go` |
@@ -221,10 +249,12 @@ be mirrored there, including the `headerLines` bearer/scope/rate-limit rows and
 the `statusGroups` table. Request samples never carry a `subject` field.
 `tryMeta` is the interactive half of the same table: one entry per route with
 its query samples and a `write` flag, so a new endpoint cannot ship without a
-request form. `web/tests/api-content.test.mjs` pins the 9 method+path
-combinations and the documented statuses, `api-try.test.mjs` pins URL/header
-building and the write-confirmation rule, `copy-fallback.test.mjs` demands a
-non-English translation for every key, `style.test.mjs` keeps the console
-monochrome, and `security.test.mjs` keeps the page CSP honest. The outbound
-sidecar wire protocol in `internal/bridges/` is not part of the public API; do
-not document `/put`, `/query` or `/delete` as agentmem endpoints.
+request form; binary upload/download routes add `raw: true`, which shows an
+explanation and disables sending. `web/tests/api-content.test.mjs` pins the 28
+method+path combinations and the documented statuses, `api-try.test.mjs` pins
+URL/header building, the write-confirmation rule and the raw branches,
+`copy-fallback.test.mjs` demands a non-English translation for every key,
+`style.test.mjs` keeps the console monochrome, and `security.test.mjs` keeps the
+page CSP honest. The outbound sidecar wire protocol in `internal/bridges/` is not
+part of the public API; do not document `/put`, `/query` or `/delete` as
+agentmem endpoints.

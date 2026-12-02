@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"net/url"
 	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 )
@@ -20,6 +21,10 @@ const EnvPrefix = "AGENTMEM_"
 
 // ErrUnsupported reports a configured capability that has no implementation.
 var ErrUnsupported = errors.New("config: unsupported capability")
+
+// absPath is a seam: filepath.Abs fails when the working directory is gone,
+// and the backup containment check must still fail closed in that case.
+var absPath = filepath.Abs
 
 // Config is the root runtime configuration.
 type Config struct {
@@ -31,6 +36,7 @@ type Config struct {
 	Compute   ComputeConfig   `json:"compute" yaml:"compute"`
 	Graph     GraphConfig     `json:"graph" yaml:"graph"`
 	MCP       MCPConfig       `json:"mcp" yaml:"mcp"`
+	Backup    BackupConfig    `json:"backup" yaml:"backup"`
 	Adapters  []AdapterConfig `json:"adapters" yaml:"adapters"`
 	ACL       ACLConfig       `json:"acl" yaml:"acl"`
 	Auth      AuthConfig      `json:"auth" yaml:"auth"`
@@ -69,6 +75,23 @@ type ComputeConfig struct {
 }
 
 func DefaultCompute() ComputeConfig { return ComputeConfig{TimeoutMS: 5000, MaxRows: 100} }
+
+// BackupConfig controls the portable archive feature. Enabled only starts the
+// periodic loop in serve; manual backups remain available through the CLI and
+// the API whenever enabled is false. Dir must stay outside git.root so archive
+// files never become part of the knowledge bundle.
+type BackupConfig struct {
+	Enabled    bool   `json:"enabled" yaml:"enabled"`
+	IntervalMS int    `json:"interval_ms" yaml:"interval_ms"`
+	Dir        string `json:"dir" yaml:"dir"`
+	Keep       int    `json:"keep" yaml:"keep"`
+}
+
+// DefaultBackup keeps the feature off, checks every six hours and retains a
+// week of archives.
+func DefaultBackup() BackupConfig {
+	return BackupConfig{Enabled: false, IntervalMS: 21600000, Dir: "./data/backups", Keep: 7}
+}
 
 // GraphConfig controls the knowledge graph. Enabled defaults to true so the
 // projection follows every write; Backend selects the read implementation
@@ -238,6 +261,7 @@ func Default() *Config {
 		Compute: DefaultCompute(),
 		Graph:   DefaultGraph(),
 		MCP:     DefaultMCP(),
+		Backup:  DefaultBackup(),
 		Adapters: []AdapterConfig{
 			{Name: "okf", Kind: "okf", Enabled: true},
 			{Name: "memory", Kind: "memory", Enabled: true},
@@ -291,6 +315,9 @@ func (c *Config) Validate() error {
 		return err
 	}
 	if err := c.validateGraph(); err != nil {
+		return err
+	}
+	if err := c.validateBackup(); err != nil {
 		return err
 	}
 	if c.MCP.SessionTTLMS < 60000 || c.MCP.SessionTTLMS > 86400000 {
@@ -498,4 +525,41 @@ func (c *Config) VectorDSN() string {
 		return c.Postgres.VectorDSN
 	}
 	return c.Postgres.DSN
+}
+
+func (c *Config) validateBackup() error {
+	b := c.Backup
+	if b.IntervalMS < 60000 || b.IntervalMS > 604800000 {
+		return errors.New("config: backup.interval_ms must be 60000..604800000")
+	}
+	if b.Keep < 1 || b.Keep > 365 {
+		return errors.New("config: backup.keep must be 1..365")
+	}
+	if strings.TrimSpace(b.Dir) == "" {
+		return errors.New("config: backup.dir is empty")
+	}
+	inside, err := dirWithin(c.Git.Root, b.Dir)
+	if err != nil {
+		return fmt.Errorf("config: backup.dir: %w", err)
+	}
+	if inside {
+		return errors.New("config: backup.dir must not be inside git.root")
+	}
+	return nil
+}
+
+// dirWithin reports whether dir is root itself or a path below root. The check
+// is lexical after absPath: the backup directory may not exist yet.
+func dirWithin(root, dir string) (bool, error) {
+	absRoot, err := absPath(root)
+	if err != nil {
+		return false, err
+	}
+	absDir, err := absPath(dir)
+	if err != nil {
+		return false, err
+	}
+	cleanRoot := filepath.Clean(absRoot)
+	cleanDir := filepath.Clean(absDir)
+	return cleanDir == cleanRoot || strings.HasPrefix(cleanDir, cleanRoot+string(os.PathSeparator)), nil
 }

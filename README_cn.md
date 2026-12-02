@@ -69,9 +69,10 @@ agentmem 只回答 Agent 的一个问题：*这份知识的哪一份副本才算
 - 🧭 **规则先于 System One** —— 概率选择永远不能覆盖确定性的权威判断；只有真正模糊的任务才交给模型。
 - 🔒 **失败关闭而非失败放行** —— 路由超时或报错一律回落到主干正文，且不存在关闭该行为的开关。
 - 🧪 **离线测试是硬约束** —— `go test ./...` 无需 Postgres、网络或凭据即可通过，每个外部依赖都有 fake。
-- ✅ **用户视角验收** —— `make e2e` 离线驱动真实二进制与 HTTP API，覆盖 12 条 CLI 命令、23 条路由、图读写、类型化本体、HTTP 与 stdio 两条 MCP 传输（含 JSON-RPC 错误码与会话上限）、远程只读引擎、鉴权与图 scope 矩阵、配置故障关闭与 Web 控制台。
+- ✅ **用户视角验收** —— `make e2e` 离线驱动真实二进制与 HTTP API，覆盖 16 条 CLI 命令、28 条路由、图读写、类型化本体、备份与恢复、HTTP 与 stdio 两条 MCP 传输（含 JSON-RPC 错误码与会话上限）、远程只读引擎、鉴权与图 scope 矩阵、配置故障关闭与 Web 控制台。
 - 🧩 **显式引擎注册表** —— 插件由 `plugin.yaml` 声明，`sdk_boundary` 由机器校验；刻意不使用 Go `.so` 动态插件。
 - 🕸️ **图靠声明而非推断** —— 概念既是文档也是节点：类型化关系与本体写在 frontmatter，PostgreSQL 只存可丢弃的邻接索引，未知类型与断链只告警不拒绝；读路径用 RRF 融合文本与邻域排序，并在证据不足时给出覆盖率缺口而不是硬答。
+- 💾 **可移植、可校验的备份** —— 单个 `.tar.gz` 装着 OKF+Git bundle（含历史）与四张无法重建的元数据表；每个成员都按 manifest 的 `size` 与 SHA-256 校验。空目标 `exact` 恢复保留 Git 历史，`merge` 按 `content_hash` 逐概念合并且默认归档赢。CLI、HTTP 与控制台共享同一用例，`serve` 可定时备份并按份数保留。
 - 🪶 **零依赖控制台** —— `web/` 是原生 ES module，单色、13 语言、无运行时框架、无 CDN 资源。
 
 <div align="right">
@@ -157,9 +158,13 @@ go run ./cmd/agentmem decisions --limit 10
 | `computations` | `--id` `--limit`（20） | 查看 Attested Computation verdict 审计 |
 | `validate` | — | 校验配置 |
 | `eval` | `--dataset` `--k`（5） | 在 JSONL 数据集上跑排序评测 |
+| `backup` | `--out DIR` `--keep N` | 生成一份归档并按份数裁剪旧归档 |
+| `backups` | `--dir DIR` | 查看调度状态与归档列表（JSON） |
+| `restore` | `--in NAME\|PATH` `--mode auto\|exact\|merge` `--conflict archive\|skip\|fail` `--dry-run` `--force` | 恢复 bundle 与元数据 |
+| `verify-backup` | `--in FILE` | 离线校验归档（不读配置、不连库） |
 | `mcp` | `--token` `--token-env` `--subject` `--scopes` | 以 stdio 提供 MCP（逐行 JSON-RPC） |
 
-`serve`、`put`、`query`、`migrate`、`decisions`、`concepts`、`compute`、`computations`、`validate`、`mcp` 均支持 `--env`；`AGENTMEM_ENV_FILE` 指定默认 env 文件。`eval` 是唯一不读配置的命令。
+`serve`、`put`、`query`、`migrate`、`decisions`、`concepts`、`compute`、`computations`、`validate`、`backup`、`backups`、`restore`、`mcp` 均支持 `--env`；`AGENTMEM_ENV_FILE` 指定默认 env 文件。`eval` 与 `verify-backup` 不读配置。
 
 `agentmem mcp` 启动前必须有身份：优先 `--token`（或 `--token-env NAME`，默认读 `AGENTMEM_MCP_TOKEN`）换取与 Bearer 完全相同的 `Principal`；`AGENTMEM_AUTH_ENABLED=false` 时可用 `--subject` + `--scopes` 声明。两者都没有则拒绝启动，`stdout` 只写协议帧。
 
@@ -276,7 +281,7 @@ go run ./cmd/agentmem validate --env .env
 
 数据与 OKF bundle 存于命名卷（`pgdata`、`agentmem_data`）；容器内 `AGENTMEM_GIT_ROOT` 为 `/app/data/bundle`。如需初始化 bundle，可将 `testdata/bundle/` 复制进该卷（例如通过临时容器或对运行中的服务执行 `docker compose cp`）。
 
-镜像内不含静态目录：控制台已编入二进制，`http://127.0.0.1:8080/` 即控制台页面，同一监听端口继续提供文档中的 23 条 API 路径。前置反向代理仍建议保留用于 TLS，但不再需要配置 document root。
+镜像内不含静态目录：控制台已编入二进制，`http://127.0.0.1:8080/` 即控制台页面，同一监听端口继续提供文档中的 28 条 API 路径。前置反向代理仍建议保留用于 TLS，但不再需要配置 document root。
 
 **信任库刷新。** 2026-10 eMudhra/emSign 中间 CA 私钥泄露后，请重新拉取 `pgvector/pgvector:pg16` 并重建 agentmem 镜像以刷新随附信任库；可用 `make check-trust-store` 离线核验。
 
@@ -440,16 +445,17 @@ go run ./cmd/agentmem eval --dataset testdata/eval.jsonl --k 5
 
 ## 🌐 Web 控制台
 
-`web/` 是零运行时依赖的原生 ES module 控制台，包含三个视图：**状态**（健康状态 + 最近路由决策）、**API 文档**（全部 23 个 HTTP method + path 组合、请求/响应样例、通用约定与错误码）与 **图谱**（索引新鲜度、节点检索、血缘、邻域探索与可回答性）。
+`web/` 是零运行时依赖的原生 ES module 控制台，包含四个视图：**状态**（健康状态 + 最近路由决策）、**API 文档**（全部 28 个 HTTP method + path 组合、请求/响应样例、通用约定与错误码）、**图谱**（索引新鲜度、节点检索、血缘、邻域探索与可回答性）与 **备份**（调度状态、归档表与下载、立即备份、上传、带二次确认的恢复表单与报告）。
 
 - **由二进制托管**：Vite 把 `web/` 直接打包输出到 `internal/webui/dist`，`//go:embed` 把该目录编进 `agentmem`，`serve` 用 `GET /` 返回页面、`/assets/*` 返回带哈希的产物。不再需要反向代理的 document root 或第二个进程，也不依赖运行时 JS。
-- **可关闭**：`AGENTMEM_CONSOLE_ENABLED=false` 在配置层关掉控制台，`GET /` 与 `/assets/*` 在通过鉴权后返回 JSON `404`（鉴权开启时未带令牌仍先得到 `401`），23 条 API 路由、权限矩阵、限流与 `GET /healthz` 均不变。服务只需要 API 面时使用它。
+- **可关闭**：`AGENTMEM_CONSOLE_ENABLED=false` 在配置层关掉控制台，`GET /` 与 `/assets/*` 在通过鉴权后返回 JSON `404`（鉴权开启时未带令牌仍先得到 `401`），28 条 API 路由、权限矩阵、限流与 `GET /healthz` 均不变。服务只需要 API 面时使用它。
 - **文档页可直接试调用**：展开任意端点即出现内联工作区——可编辑查询参数与 JSON 请求体，一键发出真实的同源请求，随后展示状态码、耗时、响应头子集与美化后的响应体。写操作（`POST /v1/knowledge`、`POST /v1/migrate`、`POST /v1/computations`、`PUT /v1/graph/node`、`POST /v1/graph/index`、`POST /v1/graph/edges`）必须先显式确认。
-- **图谱视图**：`?view=graph` 是第三个视图——索引新鲜度徽标（`fresh` / `stale` / `rebuilding`）、按关键词与节点类型过滤的结果列表、粘性详情面板（来源与血缘、属性、受批准计算摘要、出边/入边表格）、深度与方向有界的邻域探索，以及用原生 `<progress>` 表达覆盖率并并列缺口清单的可回答性面板。表格是查询容器：窄于 560px 时逐格注入列名并堆叠，滚动时表头始终粘住。
+- **图谱视图**：`?view=graph` 打开图谱视图——索引新鲜度徽标（`fresh` / `stale` / `rebuilding`）、按关键词与节点类型过滤的结果列表、粘性详情面板（来源与血缘、属性、受批准计算摘要、出边/入边表格）、深度与方向有界的邻域探索，以及用原生 `<progress>` 表达覆盖率并并列缺口清单的可回答性面板。表格是查询容器：窄于 560px 时逐格注入列名并堆叠，滚动时表头始终粘住。
+- **备份视图**：`?view=backup` 展示调度状态与最近一次结果、带下载动作的归档表、立即备份、上传既有归档，以及带显式确认的恢复表单（模式、冲突策略、dry-run）并渲染报告计数与前 100 条动作。下载走 `fetch → Blob`，令牌不进 URL。
 - **凭据只留在当前标签页**：Bearer 令牌仅存于 `sessionStorage`，只作为 `Authorization` 头发送，绝不进入 URL、草稿或日志；关闭标签页即失效。
 - 13 种语言，与 agenthub 一致：`en`、`zh`、`zh-TW`、`es`、`fr`、`de`、`it`、`ru`、`ja`、`ko`、`pt`、`ar`、`hi`。优先级为 `?lang=` > 本地存储 > 浏览器语言 > 英文；缺失键回退英文，阿拉伯语自动切换 RTL。
 - light / dark 双主题共用一套纯黑白灰灰阶。主题在首屏绘制前解析，未选择时跟随系统，仅显式切换才写入 `agentmem.theme`。
-- `?view=docs` 可直接打开 API 文档视图，`?view=graph` 直接打开图谱视图。
+- `?view=docs` 可直接打开 API 文档视图，`?view=graph` 直接打开图谱视图，`?view=backup` 直接打开备份视图。
 - 方法、路径、字段名与 JSON 样例在所有语言下逐字呈现，仅说明文字翻译；端点数据与 `internal/handlers/http.go` 保持一致。
 - 控制台页面与 `GET /healthz` 一样公开，但页面内发起的 API 调用仍需令牌。页面 CSP 由服务端在启动时用内嵌首页现算（`script-src 'self'` 加内联主题脚本的 SHA-256），因此摘要不会漂移；JSON 响应仍保持 `default-src 'none'`。`web/index.html` 里的 meta 保留为纯静态托管时的兜底，`web/tests/security.test.mjs` 继续校验它。
 - Web 渲染质量使用 [impeccable][impeccable-link] 检查，单色不变式保持不变；`.notice` 的侧边强调边框作为已知「AI 痕迹」被刻意避免。
@@ -600,7 +606,7 @@ make e2e E2E_ARGS='--no-gates'         # 跳过 go vet / go test / go build / ma
 ./scripts/e2e.sh --filter '^H' --keep  # 只报告 HTTP 组；保留临时目录
 ```
 
-覆盖范围：全部 12 个 CLI 命令与 23 条 HTTP 路由的端到端流程，外加 scope 权限矩阵、ACL、限流、配置故障关闭、HTTP 与 stdio 两条 MCP 传输（JSON-RPC 错误码、批处理与会话容量）、Web 控制台静态检查、`bigquery` / `dbt` / `looker` 三个 runtime 经参考 sidecar 的真实执行、关闭控制台的纯 API 姿态，以及跨进程状态；最后串联 `go vet` / `go test` / `go build` / `make validate` / `make check-boundaries` / `make eval` / `make check-trust-store` 等既有门禁，并包含一条证明覆盖率门禁会拒绝未达标 profile 的用例。
+覆盖范围：全部 16 个 CLI 命令与 28 条 HTTP 路由的端到端流程，外加 scope 权限矩阵、ACL、限流、配置故障关闭、HTTP 与 stdio 两条 MCP 传输（JSON-RPC 错误码、批处理与会话容量）、备份产物与恢复（篡改拒绝、exact 往返、merge + dry-run）、Web 控制台静态检查、`bigquery` / `dbt` / `looker` 三个 runtime 经参考 sidecar 的真实执行、关闭控制台的纯 API 姿态，以及跨进程状态；最后串联 `go vet` / `go test` / `go build` / `make validate` / `make check-boundaries` / `make eval` / `make check-trust-store` 等既有门禁，并包含一条证明覆盖率门禁会拒绝未达标 profile 的用例。
 
 全程离线（`GOPROXY=off`、文件版 fake 存储、无 Postgres / 网络 / 凭据）；可选工具 `bun`、`openssl` 缺失时明确记为 `SKIP`，绝不静默通过。完整用例矩阵、退出码与排错方式见 [docs/e2e.md](./docs/e2e.md)。
 
@@ -646,7 +652,7 @@ make e2e E2E_ARGS='--no-gates'         # 跳过 go vet / go test / go build / ma
 | 文档 | 覆盖内容 |
 |---|---|
 | [架构](./docs/architecture.md) | 分层规则、端口与适配器、禁止上向依赖的契约 |
-| [HTTP API](./docs/api.md) | 端点契约：23 条方法+路径、权限矩阵、错误模型、请求/响应样例与兼容规则 |
+| [HTTP API](./docs/api.md) | 端点契约：28 条方法+路径、权限矩阵、错误模型、请求/响应样例与兼容规则 |
 | [安全](./docs/security.md) | 身份、ACL、出向白名单、错误脱敏、production 失败关闭 |
 | [存储](./docs/storage.md) | OKF+Git 正文与 PostgreSQL 元数据的分工、哈希、冲突显式化 |
 | [OKF 兼容性](./docs/okf-conformance.md) | 宽松的 OKF v0.2 子集：只有 `type` 必填 |
@@ -656,6 +662,7 @@ make e2e E2E_ARGS='--no-gates'         # 跳过 go vet / go test / go build / ma
 | [路由](./docs/routing.md) | 规则优先决策、System One、双程对账 |
 | [知识图谱](./docs/graph.md) | frontmatter 声明、类型化本体、投影同步、RRF 与可回答性 |
 | [MCP server](./docs/mcp.md) | Streamable HTTP 与 stdio 两条传输、协议版本、会话、工具清单与 scope |
+| [备份与恢复](./docs/backup.md) | 归档格式、校验上限、exact 与 merge、定时备份、运行手册 |
 | [测试与覆盖率](./docs/testing.md) | 每包 100% 语句门禁、PostgreSQL 替身、接缝清单 |
 | [端到端验收](./docs/e2e.md) | 用户视角离线黑盒套件、用例矩阵与排错 |
 
@@ -715,7 +722,7 @@ This project is [MIT](./LICENSE) licensed.
 [lastcommit-shield]: https://img.shields.io/github/last-commit/ariacompute/agentmem?style=flat-square&labelColor=black&color=555
 [lastcommit-link]: https://github.com/ariacompute/agentmem/commits
 
-[httpapi-shield]: https://img.shields.io/badge/HTTP_API-23_routes-555?style=flat-square&labelColor=black
+[httpapi-shield]: https://img.shields.io/badge/HTTP_API-28_routes-555?style=flat-square&labelColor=black
 [httpapi-link]: #-http-api
 [tests-shield]: https://img.shields.io/badge/tests-offline_first-555?style=flat-square&labelColor=black
 [tests-link]: ./Makefile

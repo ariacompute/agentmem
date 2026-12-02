@@ -1358,3 +1358,48 @@ button.chip {
   text-decoration-thickness: 2px;
   text-underline-offset: 2px;
 }
+
+/* Backup view — reuses the graph table and chip system; only the form rows
+ * and the checkbox hit areas are new. Logical properties keep RTL intact. */
+.backup {
+  display: grid;
+  gap: 16px;
+}
+
+.backup-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 12px;
+  margin-block: 12px;
+}
+
+.backup-bar .detail-label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-inline-size: 180px;
+  flex: 1 1 220px;
+}
+
+.backup-bar .input {
+  inline-size: 100%;
+}
+
+.backup-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-block-size: var(--touch-min);
+  color: var(--text-2);
+}
+
+.backup-check input {
+  inline-size: 18px;
+  block-size: 18px;
+  accent-color: var(--accent);
+}
+
+.backup-file {
+  padding-block: 10px;
+}
