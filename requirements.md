@@ -51,6 +51,7 @@
 - 自研零依赖 dotenv 解析：`KEY=VALUE`、可选 `export`、注释、单/双引号、`#` 行内注释；重复键、缺 `=`、非法键、非法数值、非法 `AGENTMEM_ADAPTERS` JSON 一律报错。
 - 封闭 `AGENTMEM_*` 键白名单（等价 `KnownFields(true)`）：未知键与未实现能力显式报错；`POSTGRES_*` 等非 `AGENTMEM_*` 键留给 Compose。`AGENTMEM_ADAPTERS` 为 JSON 数组，仅 `enabled: true` 条目装配。
 - `docker compose` 同时用 `.env` 做 `${...}` 插值与 `env_file`，版本化文件中不出现密码或 DSN。
+- 镜像构建期的 Go module 代理通过 `GOPROXY` 构建参数注入，默认 `https://goproxy.cn,direct` 以适配 WSL2/受限网络；有直连能力时可覆盖为 `https://proxy.golang.org,direct`，不写入 `.env` 或镜像配置。
 
 ## 7. 交付与验收
 

@@ -29,7 +29,13 @@ services:
       retries: 10
 
   agentmem:
-    build: .
+    build:
+      context: .
+      args:
+        # WSL2/CN networks often cannot reach proxy.golang.org; goproxy.cn is
+        # reachable there. Override with `GOPROXY=https://proxy.golang.org,direct`
+        # on machines with direct internet access.
+        GOPROXY: ${GOPROXY:-https://goproxy.cn,direct}
     depends_on:
       postgres:
         condition: service_healthy

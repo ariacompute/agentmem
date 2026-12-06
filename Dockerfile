@@ -20,9 +20,16 @@ COPY web/ .
 RUN bun run build
 
 FROM golang:1.27.3-alpine AS backend
+# WSL2/CN networks often cannot reach proxy.golang.org. Default to a mirror
+# that is reachable on those hosts; override with
+# `--build-arg GOPROXY=https://proxy.golang.org,direct` where direct access works.
+ARG GOPROXY=https://goproxy.cn,direct
+ENV GOTOOLCHAIN=local \
+    GOPROXY=${GOPROXY}
 WORKDIR /src
 COPY go.mod go.sum ./
-RUN go mod download
+RUN go mod download || \
+    { echo "go mod download failed: pass --build-arg GOPROXY=<mirror> (e.g. https://goproxy.cn,direct)"; exit 1; }
 COPY . .
 # Replace the committed embed output with the fresh build, so the image can
 # never ship a stale console.

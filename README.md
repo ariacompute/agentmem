@@ -325,6 +325,8 @@ go run ./cmd/agentmem validate --env .env
 docker compose up -d --build
 ```
 
+Compose passes `GOPROXY=${GOPROXY:-https://goproxy.cn,direct}` into the backend build because WSL2/CN hosts often cannot reach `proxy.golang.org`. On a machine with direct access, run `GOPROXY=https://proxy.golang.org,direct docker compose up -d --build` to use the official proxy instead.
+
 Compose still publishes PostgreSQL on `127.0.0.1:5432` and the service on `127.0.0.1:8080`; put a TLS-terminating reverse proxy in front before exposing either one beyond the host. Data, the OKF bundle and backup archives live in named volumes, so `docker compose down` does not delete them (add `-v` only when you really want to).
 
 Verify:

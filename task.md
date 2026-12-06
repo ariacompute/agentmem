@@ -271,6 +271,12 @@
 - [x] 验收：`go vet ./...`、`make cover`（29 包 **8948/8948** 语句 100%）、`make e2e`（**241** 条全绿）、`cd web && bun test`（**159** 条 / 21 文件，行与函数 100%）、`bun run build` 重建 `internal/webui/dist` 且二次构建逐字节一致、`make validate`、`make check-boundaries`、`make check-trust-store`、`bun run audit`（0 命中）全绿。
 - 遗留：路由数仍是「`internal/handlers/http.go` 注释 + 控制台端点表 + `.env.example`」三处人工副本，本轮用 pin 断言锁住后两者；生成式文档需要先给 `internal/handlers` 一张可枚举的路由表，不在本轮做。
 
+## WSL2 Compose 构建代理
+
+- [x] 构建：`Dockerfile` backend 阶段新增 `ARG GOPROXY` / `ENV GOPROXY`，`docker-compose.yml` 传入 `GOPROXY: ${GOPROXY:-https://goproxy.cn,direct}`，避免 WSL2/国内网络访问 `proxy.golang.org` 超时；仍可用环境变量覆盖为官方代理。
+- [x] 文档：中英 README 的 `C 生产环境部署` 与 `requirements.md` §6 同步说明默认值与覆盖方式。
+- [x] 验收：WSL2 `docker compose build agentmem` 成功（`go mod download` 6.3s），`docker compose up -d` 服务健康，`make e2e` **241/241** 全绿。
+
 ## 验收
 
 ```bash

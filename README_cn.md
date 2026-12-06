@@ -325,6 +325,8 @@ go run ./cmd/agentmem validate --env .env
 docker compose up -d --build
 ```
 
+Compose 把 `GOPROXY=${GOPROXY:-https://goproxy.cn,direct}` 传入 backend 构建，因为 WSL2/国内网络常无法访问 `proxy.golang.org`。有直连能力的机器可用 `GOPROXY=https://proxy.golang.org,direct docker compose up -d --build` 改回官方代理。
+
 Compose 仍只把 PostgreSQL 发布到 `127.0.0.1:5432`、服务发布到 `127.0.0.1:8080`；跨主机暴露前请在两者前方放置终结 TLS 的反向代理。数据、OKF bundle 与备份归档都位于命名卷中，`docker compose down` 不会删除它们（只有确实需要时才加 `-v`）。
 
 验证：
