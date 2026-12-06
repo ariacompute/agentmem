@@ -37,6 +37,7 @@ and **Attested Computations** turn sanctioned SQL kept in Git into verified, aud
 - [🛳 Deployment](#-deployment)
   - [`A` Run from source](#a-run-from-source)
   - [`B` Docker Compose](#b-docker-compose)
+  - [`C` Production deployment](#c-production-deployment)
 - [🔌 HTTP API](#-http-api)
 - [🔐 Authentication and access control](#-authentication-and-access-control)
 
@@ -284,6 +285,56 @@ Data and the OKF bundle live in named volumes (`pgdata`, `agentmem_data`); `AGEN
 The image carries no static directory: the console is compiled into the binary, so `http://127.0.0.1:8080/` serves the page and the same listener keeps answering the 28 documented API paths. An existing reverse proxy still belongs in front for TLS, but it no longer needs a document root.
 
 **Trust-store refresh.** After the 2026-10 eMudhra/emSign CA key compromise, re-pull `pgvector/pgvector:pg16` and rebuild the agentmem image to refresh the shipped trust stores; verify offline with `make check-trust-store`.
+
+### `C` Production deployment
+
+Put the production values in `.env` (gitignored); never commit real secrets to `.env.example`. Process environment variables override `.env`, so a deployment can inject DSNs or tokens without editing the file.
+
+```dotenv
+POSTGRES_DB=agentmem
+POSTGRES_USER=agentmem
+POSTGRES_PASSWORD=<strong random password>
+AGENTMEM_ADDR=127.0.0.1:8080
+AGENTMEM_MODE=production
+AGENTMEM_CONSOLE_ENABLED=true
+AGENTMEM_GIT_ROOT=./data/bundle
+AGENTMEM_PG_DSN=postgres://agentmem:<POSTGRES_PASSWORD>@postgres:5432/agentmem?sslmode=prefer
+AGENTMEM_VECTOR_DSN=
+AGENTMEM_BACKUP_ENABLED=true
+AGENTMEM_BACKUP_INTERVAL_MS=21600000
+AGENTMEM_BACKUP_DIR=./data/backups
+AGENTMEM_BACKUP_KEEP=7
+AGENTMEM_AUTH_ENABLED=true
+AGENTMEM_AUTH_TOKENS='[{"token_sha256":"<64 hex sha256>","subject":"console","scopes":["knowledge:read","knowledge:write","migrate:run","audit:read","compute:run","graph:write"]}]'
+AGENTMEM_ALLOWED_ORIGINS=
+AGENTMEM_EGRESS_ALLOWED_HOSTS=
+```
+
+`AGENTMEM_MODE=production` fails closed at startup: `AGENTMEM_AUTH_ENABLED=true` and at least one token are mandatory, neither the DSN nor the vector DSN may contain `sslmode=disable`, and any non-empty outbound HTTP endpoint (System One, a non-`cli` adapter, or an `http` compute sidecar) requires `AGENTMEM_EGRESS_ALLOWED_HOSTS`. Store only the SHA-256 digest of the raw token in `.env`; generate it with `printf %s '<raw token>' | sha256sum` and keep the raw token in the client only. The scopes above are the full console/MCP set; trim them to the routes you actually expose. `audit:read` is required by `GET /v1/decisions`; graph writes, attestations and migrations additionally need `graph:write`, `compute:run` and `migrate:run`.
+
+`AGENTMEM_PG_DSN` uses `sslmode=prefer`: it tries TLS and falls back to plaintext when the server does not offer it. That matches the bundled `pgvector/pgvector:pg16` image, which does not enable PostgreSQL TLS by default. Production validation still rejects `sslmode=disable`; if TLS must be enforced, configure server certificates and switch the DSN to `sslmode=require` (or `verify-full` with a trusted CA). `AGENTMEM_BACKUP_DIR` must stay outside `AGENTMEM_GIT_ROOT`; the archives are unencrypted, so protect them with filesystem permissions.
+
+```bash
+# 1) Create .env from the template and fill in the production values above
+cp .env.example .env
+
+# 2) Validate the production configuration before starting
+go run ./cmd/agentmem validate --env .env
+
+# 3) Build and start PostgreSQL + agentmem
+docker compose up -d --build
+```
+
+Compose still publishes PostgreSQL on `127.0.0.1:5432` and the service on `127.0.0.1:8080`; put a TLS-terminating reverse proxy in front before exposing either one beyond the host. Data, the OKF bundle and backup archives live in named volumes, so `docker compose down` does not delete them (add `-v` only when you really want to).
+
+Verify:
+
+```bash
+curl -fsS http://127.0.0.1:8080/healthz
+curl -fsS -H "Authorization: Bearer <raw token>" 'http://127.0.0.1:8080/v1/decisions?limit=20'
+docker compose ps
+go run ./cmd/agentmem validate --env .env
+```
 
 Logs: `docker compose logs -f agentmem`. Stop: `docker compose down` (add `-v` to also remove volumes).
 

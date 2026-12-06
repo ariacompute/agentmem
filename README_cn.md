@@ -37,6 +37,7 @@
 - [🛳 部署](#-部署)
   - [`A` 源码运行](#a-源码运行)
   - [`B` Docker Compose](#b-docker-compose)
+  - [`C` 生产环境部署](#c-生产环境部署)
 - [🔌 HTTP API](#-http-api)
 - [🔐 身份认证与访问控制](#-身份认证与访问控制)
 
@@ -284,6 +285,56 @@ go run ./cmd/agentmem validate --env .env
 镜像内不含静态目录：控制台已编入二进制，`http://127.0.0.1:8080/` 即控制台页面，同一监听端口继续提供文档中的 28 条 API 路径。前置反向代理仍建议保留用于 TLS，但不再需要配置 document root。
 
 **信任库刷新。** 2026-10 eMudhra/emSign 中间 CA 私钥泄露后，请重新拉取 `pgvector/pgvector:pg16` 并重建 agentmem 镜像以刷新随附信任库；可用 `make check-trust-store` 离线核验。
+
+### `C` 生产环境部署
+
+将生产配置写入 `.env`（已 gitignore）；真实密钥不要写进 `.env.example`。进程环境变量优先级高于 `.env`，因此部署时也可以直接注入 DSN 或令牌而不改文件。
+
+```dotenv
+POSTGRES_DB=agentmem
+POSTGRES_USER=agentmem
+POSTGRES_PASSWORD=<强随机密码>
+AGENTMEM_ADDR=127.0.0.1:8080
+AGENTMEM_MODE=production
+AGENTMEM_CONSOLE_ENABLED=true
+AGENTMEM_GIT_ROOT=./data/bundle
+AGENTMEM_PG_DSN=postgres://agentmem:<POSTGRES_PASSWORD>@postgres:5432/agentmem?sslmode=prefer
+AGENTMEM_VECTOR_DSN=
+AGENTMEM_BACKUP_ENABLED=true
+AGENTMEM_BACKUP_INTERVAL_MS=21600000
+AGENTMEM_BACKUP_DIR=./data/backups
+AGENTMEM_BACKUP_KEEP=7
+AGENTMEM_AUTH_ENABLED=true
+AGENTMEM_AUTH_TOKENS='[{"token_sha256":"<64 位十六进制摘要>","subject":"console","scopes":["knowledge:read","knowledge:write","migrate:run","audit:read","compute:run","graph:write"]}]'
+AGENTMEM_ALLOWED_ORIGINS=
+AGENTMEM_EGRESS_ALLOWED_HOSTS=
+```
+
+`AGENTMEM_MODE=production` 在启动时失败关闭：`AGENTMEM_AUTH_ENABLED=true` 与至少一枚令牌为必填项，主 DSN 和向量 DSN 都不得包含 `sslmode=disable`；只要配置了非空出向 HTTP 端点（System One、非 `cli` 适配器或 `http` 计算 sidecar），就必须填写 `AGENTMEM_EGRESS_ALLOWED_HOSTS`。`.env` 只保存令牌的 SHA-256 摘要，用 `printf %s '<明文令牌>' | sha256sum` 生成，明文令牌只留在客户端。上面的 scopes 是控制台/MCP 的完整集合，可按实际暴露的路由缩减；`audit:read` 是 `GET /v1/decisions` 所需权限，图写入、受批准计算和迁移还分别需要 `graph:write`、`compute:run` 与 `migrate:run`。
+
+`AGENTMEM_PG_DSN` 使用 `sslmode=prefer`：先尝试 TLS，服务端不支持时回落到明文。这与仓库使用的 `pgvector/pgvector:pg16` 镜像一致，该镜像默认不启用 PostgreSQL TLS。生产校验仍会拒绝 `sslmode=disable`；若必须强制加密，请先为服务端配置证书，并把 DSN 改为 `sslmode=require`（配合可信 CA 时可用 `verify-full`）。`AGENTMEM_BACKUP_DIR` 必须位于 `AGENTMEM_GIT_ROOT` 之外；归档未加密，请用文件系统权限保护。
+
+```bash
+# 1) 基于模板生成 .env，并按上文填入生产值
+cp .env.example .env
+
+# 2) 启动前先校验生产配置
+go run ./cmd/agentmem validate --env .env
+
+# 3) 构建并启动 PostgreSQL + agentmem
+docker compose up -d --build
+```
+
+Compose 仍只把 PostgreSQL 发布到 `127.0.0.1:5432`、服务发布到 `127.0.0.1:8080`；跨主机暴露前请在两者前方放置终结 TLS 的反向代理。数据、OKF bundle 与备份归档都位于命名卷中，`docker compose down` 不会删除它们（只有确实需要时才加 `-v`）。
+
+验证：
+
+```bash
+curl -fsS http://127.0.0.1:8080/healthz
+curl -fsS -H "Authorization: Bearer <明文令牌>" 'http://127.0.0.1:8080/v1/decisions?limit=20'
+docker compose ps
+go run ./cmd/agentmem validate --env .env
+```
 
 日志：`docker compose logs -f agentmem`。停止：`docker compose down`（加 `-v` 同时删除卷）。
 
