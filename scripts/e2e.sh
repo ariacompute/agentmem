@@ -2,7 +2,9 @@
 # e2e.sh — agentmem black-box acceptance script from the user's perspective.
 #
 # It does only three things: build the real binary, invoke the CLI as a child process, and use curl to hit the real HTTP server.
-# It imports no internal packages, modifies no production code, and depends on no Postgres / network / credentials.
+# It imports no internal packages and modifies no production code. By default it depends on no Postgres /
+# network / credentials; --postgres-dsn (or E2E_PG_DSN) switches every profile to a caller-provisioned
+# PostgreSQL database while keeping the build and gates offline.
 # All runtime artifacts (binary, .env, bundle copy, snapshots, response bodies, logs) live in a mktemp
 # temporary directory, reclaimed by a trap on exit; --keep preserves it for troubleshooting.
 #
@@ -11,6 +13,8 @@
 #   scripts/e2e.sh --no-gates          # skip the slow G02-G08 gates; G09/G10 still run
 #   scripts/e2e.sh --filter '^H'       # report only the HTTP group
 #   scripts/e2e.sh --keep              # keep the temporary directory
+#   scripts/e2e.sh --postgres-dsn postgres://user:pass@host:5432/agentmem_e2e?sslmode=prefer
+#   E2E_PG_DSN=postgres://user:pass@host:5432/agentmem_e2e?sslmode=prefer make e2e
 #   make e2e                           # repository gate entry point
 #
 # Exit codes: 0 = all passed; 1 = some case failed; 2 = usage/environment/build error.
@@ -22,15 +26,25 @@ REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)" || exit 2
 KEEP=0
 NO_GATES=0
 FILTER=""
+# E2E_PG_DSN is deliberately not an AGENTMEM_* variable: the process-env cleanup
+# below clears every AGENTMEM_* key before any case runs.
+PG_DSN="${E2E_PG_DSN:-}"
+PG_RESTORE_DSN=""
+PG_MERGE_DSN=""
 
 usage() {
   cat <<'USAGE'
-Usage: scripts/e2e.sh [--no-gates] [--keep] [--filter REGEX] [--help]
+Usage: scripts/e2e.sh [--no-gates] [--keep] [--filter REGEX] [--postgres-dsn DSN] [--help]
 
   --no-gates       skip go vet / go test / make gates (binary build always runs);
                    G09/G10, which prove the coverage gate itself, still run
   --keep           keep the temporary working directory for troubleshooting
   --filter REGEX   report only cases whose ID matches this regex (e.g. '^H', '^(C|S)')
+  --postgres-dsn   run every profile against PostgreSQL instead of the offline fake.
+                   DSN must be a postgres:// URL. Reset the named database and the
+                   _restore/_merge databases before every run; the named database
+                   also needs the orders fixture used by the sanctioned SQL.
+                   E2E_PG_DSN is equivalent and works through `make e2e`.
   --help           show this help
 
 Exit codes: 0 all passed; 1 some case failed; 2 usage/environment/build error.
@@ -46,6 +60,10 @@ while [[ $# -gt 0 ]]; do
       if [[ $# -lt 2 ]]; then echo "error: --filter requires a regex argument" >&2; exit 2; fi
       FILTER="$2"; shift ;;
     --filter=*) FILTER="${1#*=}" ;;
+    --postgres-dsn)
+      if [[ $# -lt 2 ]]; then echo "error: --postgres-dsn requires a DSN argument" >&2; exit 2; fi
+      PG_DSN="$2"; shift ;;
+    --postgres-dsn=*) PG_DSN="${1#*=}" ;;
     *) echo "error: unknown argument $1" >&2; usage >&2; exit 2 ;;
   esac
   shift
@@ -59,6 +77,28 @@ for tool in go curl python3 sed grep awk sort uniq sha256sum timeout; do
   fi
 done
 cd "$REPO" || { echo "error: cannot enter repository root" >&2; exit 2; }
+
+pg_dsn_with_suffix() { # DSN SUFFIX; derive an isolated database on the same server
+  python3 - "$1" "$2" <<'PY'
+import sys
+from urllib.parse import urlsplit, urlunsplit
+
+dsn, suffix = sys.argv[1], sys.argv[2]
+parts = urlsplit(dsn)
+database = parts.path.lstrip("/").rstrip("/")
+if parts.scheme not in ("postgres", "postgresql") or not parts.netloc or not database:
+    sys.exit(1)
+print(urlunsplit((parts.scheme, parts.netloc, "/" + database + suffix,
+                  parts.query, parts.fragment)))
+PY
+}
+if [[ -n "$PG_DSN" ]]; then
+  PG_RESTORE_DSN="$(pg_dsn_with_suffix "$PG_DSN" '_restore')" || {
+    echo "error: --postgres-dsn must be a postgres:// URL with a database name" >&2; exit 2; }
+  PG_MERGE_DSN="$(pg_dsn_with_suffix "$PG_DSN" '_merge')" || {
+    echo "error: --postgres-dsn must be a postgres:// URL with a database name" >&2; exit 2; }
+fi
+unset E2E_PG_DSN
 
 # A case ID is the public handle used by --filter and the documented matrix, so two
 # cases may never share one: a duplicate would silently report the wrong group.
@@ -443,7 +483,7 @@ make_env() { # FILE PORT RPS BURST [EXTRA_LINE...]
     printf 'AGENTMEM_GIT_ROOT=%s/bundle\n' "$WORK"
     printf 'AGENTMEM_GIT_AUTHOR_NAME=agentmem-e2e\n'
     printf 'AGENTMEM_GIT_AUTHOR_EMAIL=e2e@localhost\n'
-    printf 'AGENTMEM_PG_DSN=\n'
+    printf 'AGENTMEM_PG_DSN=%s\n' "$PG_DSN"
     printf 'AGENTMEM_RATE_RPS=%s\n' "$rps"
     printf 'AGENTMEM_RATE_BURST=%s\n' "$burst"
     printf 'AGENTMEM_ACL_DEFAULT_OWNER=system\n'
@@ -466,9 +506,11 @@ bad_env() { # NAME [LINE...]; write only required keys, the rest fall back to De
 
 # make_root_env writes a minimal profile for a different bundle root, so a
 # restore into an empty target cannot share the fake snapshot of the base root
-# (the snapshot lives next to git.root, in the same parent directory).
-make_root_env() { # FILE ROOT
-  local out="$1" root="$2"
+# (the snapshot lives next to git.root, in the same parent directory). In real
+# PG mode that isolation is a separate database: exact restore replaces four
+# metadata tables and must not wipe the base profile's later cross-process state.
+make_root_env() { # FILE ROOT DSN
+  local out="$1" root="$2" dsn="$3"
   mkdir -p "$root"
   {
     printf 'AGENTMEM_ADDR=127.0.0.1:%s\n' "$PORT_BASE"
@@ -476,7 +518,7 @@ make_root_env() { # FILE ROOT
     printf 'AGENTMEM_GIT_ROOT=%s/bundle\n' "$root"
     printf 'AGENTMEM_GIT_AUTHOR_NAME=agentmem-e2e\n'
     printf 'AGENTMEM_GIT_AUTHOR_EMAIL=e2e@localhost\n'
-    printf 'AGENTMEM_PG_DSN=\n'
+    printf 'AGENTMEM_PG_DSN=%s\n' "$dsn"
     printf 'AGENTMEM_BACKUP_DIR=%s\n' "$WORK/backups"
     printf 'AGENTMEM_ACL_DEFAULT_OWNER=system\n'
     printf 'AGENTMEM_ACL_DEFAULT_VISIBILITY=private\n'
@@ -542,8 +584,8 @@ make_env "$SCHED_ENV" "$PORT_BACKUP" 100000 1000000 \
 BACKUP_DIR="$WORK/backups"
 RESTORE_ENV="$WORK/restore.env"
 MERGE_ENV="$WORK/merge.env"
-make_root_env "$RESTORE_ENV" "$WORK/restore-root"
-make_root_env "$MERGE_ENV" "$WORK/merge-root"
+make_root_env "$RESTORE_ENV" "$WORK/restore-root" "$PG_RESTORE_DSN"
+make_root_env "$MERGE_ENV" "$WORK/merge-root" "$PG_MERGE_DSN"
 ARCHIVE_NAME=""
 ARCHIVE_PATH=""
 
@@ -1456,13 +1498,24 @@ end_case
 section "3. All HTTP API routes (auth-disabled profile)"
 # ===========================================================================
 if start_server base "$BASE_ENV" "$PORT_BASE"; then
-  begin_case H01 "serve starts with the offline fake"
-  has "$(head -c 500 "$WORK/serve-base.log")" 'postgres=offline fake' 'startup log'
+  if [[ -n "$PG_DSN" ]]; then
+    h01_desc='serve starts with PostgreSQL configured'
+    h01_expected='postgres=configured'
+  else
+    h01_desc='serve starts with the offline fake'
+    h01_expected='postgres=offline fake'
+  fi
+  begin_case H01 "$h01_desc"
+  has "$(head -c 500 "$WORK/serve-base.log")" "$h01_expected" 'startup log'
   end_case
 
   hc H02 "GET /healthz reports dependency health" GET /healthz '' 200
   a_json_eq status ok
-  a_json_eq postgres 'fake (offline)'
+  if [[ -n "$PG_DSN" ]]; then
+    a_json_eq postgres configured
+  else
+    a_json_eq postgres 'fake (offline)'
+  fi
   a_json_eq 'adapter:okf' ok
   a_json_eq 'adapter:memory' ok
   a_json_eq compute_runtimes 'bigquery,dbt,looker,postgres,python'
@@ -2799,11 +2852,28 @@ a_cli_json_len_min '' 1
 a_cli_json_has 0.verdict
 end_case
 
-begin_case X04 "offline snapshot is written and is valid JSON"
-if [[ -f "$WORK/meta.fake.json" ]]; then ck 0 ""; else ck 1 'missing meta.fake.json'; fi
-python3 -c 'import json,sys; json.load(open(sys.argv[1], encoding="utf-8"))' \
-  "$WORK/meta.fake.json" >/dev/null 2>&1
-ck $? 'snapshot is not valid JSON'
+if [[ -n "$PG_DSN" ]]; then
+  x04_desc='PostgreSQL metadata survives CLI/HTTP processes; no offline snapshot'
+else
+  x04_desc='offline snapshot is written and is valid JSON'
+fi
+begin_case X04 "$x04_desc"
+if [[ -n "$PG_DSN" ]]; then
+  if [[ -f "$WORK/meta.fake.json" ]]; then
+    ck 1 'offline snapshot must not be used with PostgreSQL'
+  else
+    ck 0 ""
+  fi
+  run_cli concepts "${ENVARG[@]}"
+  a_rc 0
+  a_cli_json_contains '' "$CLI_DOC"
+  a_cli_json_contains '' "$HTTP_DOC"
+else
+  if [[ -f "$WORK/meta.fake.json" ]]; then ck 0 ""; else ck 1 'missing meta.fake.json'; fi
+  python3 -c 'import json,sys; json.load(open(sys.argv[1], encoding="utf-8"))' \
+    "$WORK/meta.fake.json" >/dev/null 2>&1
+  ck $? 'snapshot is not valid JSON'
+fi
 end_case
 
 begin_case X05 "OKF+Git bodies are written to the temporary bundle"

@@ -657,11 +657,13 @@ make e2e E2E_ARGS='--no-gates'         # skip go vet / go test / go build / make
                                        #   still proves the coverage gate rejects a 50%
                                        #   profile and that make cover is wired into make and CI
 ./scripts/e2e.sh --filter '^H' --keep  # HTTP cases only; keep the temp workspace
+# Optional: run the same 241 cases against a caller-provisioned PostgreSQL database.
+E2E_PG_DSN='postgres://user:pass@127.0.0.1:5432/agentmem_e2e?sslmode=prefer' make e2e
 ```
 
 What it covers: all 16 CLI commands and all 28 HTTP routes end-to-end, plus the auth/scope matrix, ACL, rate limiting, config fail-closed rules, MCP over HTTP and stdio (JSON-RPC error codes, batching and session capacity), backup artifacts and restores (tamper rejection, exact round-trip, merge with dry-run), Web console static checks, the `bigquery` / `dbt` / `looker` sidecar runtimes through the reference implementation, the API-only posture with the console switched off, and cross-process state. It finishes with the existing `go vet` / `go test` / `go build` / `make validate` / `make check-boundaries` / `make eval` / `make check-trust-store` gates, plus a case that proves the coverage gate rejects an under-covered profile.
 
-Everything runs offline (`GOPROXY=off`, file-fake store, no Postgres/network/credentials). A missing optional `bun` or `openssl` is reported as `SKIP`, never silently passed. See [docs/e2e.md](./docs/e2e.md) for the full case matrix, exit codes and troubleshooting.
+By default everything runs offline (`GOPROXY=off`, file-fake store, no Postgres/network/credentials). Set `E2E_PG_DSN` or pass `--postgres-dsn` to run the same cases against real PostgreSQL; the main profile uses that database, while restore and merge use `_restore` / `_merge` databases on the same server so exact restore cannot wipe the main profile's cross-process state. Reset all three databases before every run, and seed the main one with the `orders` fixture required by the sanctioned SQL; the script never creates or drops databases. A missing optional `bun` or `openssl` is reported as `SKIP`, never silently passed. See [docs/e2e.md](./docs/e2e.md) for the full case matrix, exit codes and troubleshooting.
 
 <div align="right">
 

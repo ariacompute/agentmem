@@ -657,11 +657,13 @@ make e2e E2E_ARGS='--no-gates'         # 跳过 go vet / go test / go build / ma
                                        #   仍会验证覆盖率门禁会拒绝 50% 的 profile，
                                        #   且 make cover 仍接在 Makefile 与 CI 上
 ./scripts/e2e.sh --filter '^H' --keep  # 只报告 HTTP 组；保留临时目录
+# 可选：用调用方准备好的 PostgreSQL 库跑同一套 241 条用例。
+E2E_PG_DSN='postgres://user:pass@127.0.0.1:5432/agentmem_e2e?sslmode=prefer' make e2e
 ```
 
 覆盖范围：全部 16 个 CLI 命令与 28 条 HTTP 路由的端到端流程，外加 scope 权限矩阵、ACL、限流、配置故障关闭、HTTP 与 stdio 两条 MCP 传输（JSON-RPC 错误码、批处理与会话容量）、备份产物与恢复（篡改拒绝、exact 往返、merge + dry-run）、Web 控制台静态检查、`bigquery` / `dbt` / `looker` 三个 runtime 经参考 sidecar 的真实执行、关闭控制台的纯 API 姿态，以及跨进程状态；最后串联 `go vet` / `go test` / `go build` / `make validate` / `make check-boundaries` / `make eval` / `make check-trust-store` 等既有门禁，并包含一条证明覆盖率门禁会拒绝未达标 profile 的用例。
 
-全程离线（`GOPROXY=off`、文件版 fake 存储、无 Postgres / 网络 / 凭据）；可选工具 `bun`、`openssl` 缺失时明确记为 `SKIP`，绝不静默通过。完整用例矩阵、退出码与排错方式见 [docs/e2e.md](./docs/e2e.md)。
+默认全程离线（`GOPROXY=off`、文件版 fake 存储、无 Postgres / 网络 / 凭据）；设置 `E2E_PG_DSN` 或传 `--postgres-dsn` 可用同一套用例改连真实 PostgreSQL：主档位用给定库，restore/merge 档位分别用同服务器上的 `_restore` / `_merge` 库，避免 exact 恢复清掉主库里后续跨进程断言要读的元数据。每次运行前都要重建这三个库，并在主库写入 sanctioned SQL 需要的 `orders` fixture；脚本本身不创建或删除数据库。可选工具 `bun`、`openssl` 缺失时明确记为 `SKIP`，绝不静默通过。完整用例矩阵、退出码与排错方式见 [docs/e2e.md](./docs/e2e.md)。
 
 <div align="right">
 

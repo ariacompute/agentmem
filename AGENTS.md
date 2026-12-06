@@ -194,7 +194,8 @@ make test        # go test ./... -count=1
 make cover       # per-package 100% statement coverage gate
 make vet         # go vet ./...
 make build       # single binary
-make e2e         # black-box acceptance: real binary, CLI + HTTP, fully offline
+make e2e         # black-box acceptance: real binary, CLI + HTTP; offline by default,
+                 #   or set E2E_PG_DSN / pass --postgres-dsn for real PostgreSQL
 make eval        # ranking metrics from testdata/eval.jsonl
 make validate    # strict validation of .env.example
 make check-boundaries  # SDK boundaries stay declarative; no inline annotations

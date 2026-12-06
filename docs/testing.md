@@ -62,6 +62,10 @@ go run ./scripts/coverage -profile coverage.out -exclude exceptions.txt
 - 每个用例结束都断言 `mock.ExpectationsWereMet()`，避免「脚本化但没执行」的假覆盖。
 - `TestPostgresIntegration` 由 `AGENTMEM_TEST_PG_DSN` 门控，仍只属于每日
   `postgres-integration` 作业：替身证明代码路径，真实数据库证明 SQL 语义，两者互补。
+- 黑盒套件也可选连真实 PG：`E2E_PG_DSN` / `--postgres-dsn` 把同一套 CLI/HTTP 用例
+  切到预置库（每次重建；主库带 `orders` fixture，restore/merge 用 `_restore` /
+  `_merge` 库），验证启动与健康状态、跨进程元数据和恢复隔离；它不代替
+  `postgres-integration` 的 SQL 语义细查。
 - `sqlmock` 已是直接依赖（`go.mod`），不引入新的下载或网络需求。
 
 ## 4. 用例质量

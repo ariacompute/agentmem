@@ -72,9 +72,10 @@ web-verify:
 web-audit:
 	cd web && bun run audit
 
-# 用户视角黑盒验收：编译真实二进制、驱动 CLI 与真实 HTTP 服务。
-# 全程离线（GOPROXY=off），不需要 Postgres、网络或凭据；临时产物自动回收。
-# 例：make e2e / make e2e E2E_ARGS='--no-gates' / make e2e E2E_ARGS='--filter ^H --keep'
+# User-perspective black-box acceptance: compile the real binary and drive the CLI against a real HTTP server.
+# Offline by default (GOPROXY=off), with no Postgres, network or credentials required; temporary artifacts are reclaimed.
+# Set E2E_PG_DSN to use a caller-provisioned PostgreSQL database (restore/merge use the _restore/_merge databases).
+# Examples: make e2e / make e2e E2E_ARGS='--no-gates' / make e2e E2E_ARGS='--filter ^H --keep'
 e2e:
 	./scripts/e2e.sh $(E2E_ARGS)
 

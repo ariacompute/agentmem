@@ -277,6 +277,14 @@
 - [x] 文档：中英 README 的 `C 生产环境部署` 与 `requirements.md` §6 同步说明默认值与覆盖方式。
 - [x] 验收：WSL2 `docker compose build agentmem` 成功（`go mod download` 6.3s），`docker compose up -d` 服务健康，`make e2e` **241/241** 全绿。
 
+## WSL2 Compose PostgreSQL 全量 e2e
+
+- [x] 运行模式：`scripts/e2e.sh` 新增 `--postgres-dsn` 与等价的 `E2E_PG_DSN`（先于 `AGENTMEM_*` 清理读取，读完即 `unset`），所有生成的 `.env` 在真实模式下写入该 DSN；默认仍为空 DSN + file-fake。
+- [x] 库隔离：主档位用给定库；restore/merge 档位自动改连同服务器上的 `_restore` / `_merge` 库，避免 exact 恢复的四表 `Replace` 清掉主库里 X01–X03 要读的元数据。H01/H02 改为断言 `postgres=configured`，X04 改为断言无 fake 快照且 CLI 能从 PG 读回 CLI/HTTP 两侧写入的概念。
+- [x] 前置条件：真实模式下三个库每次运行前重建，主库写入 `testdata/bundle/references/revenue.sql` 所需的 `orders` fixture（1250 / 2026 / booked）；用例 id 固定，残留 `content_hash` 会让下一轮读到 404。脚本不建库、不删库、不打印 DSN。
+- [x] 文档：`docs/e2e.md`（参数、前置 SQL、模式差异）、中英 README、`requirements.md`、`docs/testing.md`、`AGENTS.md` 与 `Makefile` 注释同步；用例数仍为 241。
+- [x] 验收：WSL2 先用 `GOPROXY=https://goproxy.cn,direct go mod download` 预填本机 module cache（e2e 自身仍 `GOPROXY=off`）；Compose PostgreSQL 上创建 `agentmem_e2e` / `_restore` / `_merge` 并给主库上述 fixture 后，`E2E_PG_DSN='postgres://…@127.0.0.1:5432/agentmem_e2e?sslmode=prefer' make e2e E2E_ARGS='--keep'` 得到 **PASS=241 FAIL=0 SKIP=0 TOTAL=241 / Result: PASS**。默认离线 `make e2e` 回归同样 **241/241** 全绿；Compose 默认 `agentmem` 库未改动。
+
 ## 验收
 
 ```bash

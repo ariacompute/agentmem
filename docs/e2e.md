@@ -5,9 +5,11 @@
 不改动生产代码，断言只基于退出码、stdout、HTTP 状态码、响应头与响应体。
 
 ```bash
-make e2e                                  # 全量（含现有质量门禁）
+make e2e                                  # 全量（含现有质量门禁），默认离线 fake
 make e2e E2E_ARGS='--no-gates'            # 跳过 G02–G08 慢门禁（G09/G10 照常执行）
 ./scripts/e2e.sh --filter '^H' --keep     # 只报告 HTTP 组并保留临时目录
+./scripts/e2e.sh --postgres-dsn 'postgres://user:pass@127.0.0.1:5432/agentmem_e2e?sslmode=prefer'
+E2E_PG_DSN='postgres://user:pass@127.0.0.1:5432/agentmem_e2e?sslmode=prefer' make e2e
 ./scripts/e2e.sh --help
 ```
 
@@ -18,12 +20,37 @@ make e2e E2E_ARGS='--no-gates'            # 跳过 G02–G08 慢门禁（G09/G10
   不依赖 `jq`、不新增 Go/前端依赖。
 - 可选：`bun`（`web/tests` 的离线 `node:test` 套件）、`openssl`（`make check-trust-store`）。
   缺失时对应项记 `SKIP` 并给出原因，**不静默通过**；必需工具缺失则退出码 2。
-- 脚本设 `GOPROXY=off`，只用本地 module cache；`AGENTMEM_PG_DSN` 留空启用离线
-  file-fake 存储，System One 与 adapter 走确定性 mock。全程无 Postgres、无网络、
+- 脚本设 `GOPROXY=off`，只用本地 module cache；默认 `AGENTMEM_PG_DSN` 留空启用离线
+  file-fake 存储，System One 与 adapter 走确定性 mock。默认全程无 Postgres、无网络、
   无凭据，也不产生真实密钥：bearer 令牌运行时随机生成，配置里只写 SHA-256 摘要。
-- 启动前清空继承的 `AGENTMEM_*` 进程环境变量，避免封闭白名单误判；所有配置写入
+- 传入 `--postgres-dsn`（或通过 `make` 传 `E2E_PG_DSN`）时，同一套用例改连真实
+  PostgreSQL：主档位使用给定数据库，restore/merge 档位使用同服务器上带 `_restore` /
+  `_merge` 后缀的独立空库，避免 exact 恢复清掉主库里后续跨进程断言要读的元数据。
+  该模式不创建/删除数据库，调用方需先备好三个空库；DSN 不写入日志，用例计数不变。
+- 启动前清空继承的 `AGENTMEM_*` 进程环境变量，避免封闭白名单误判；`E2E_PG_DSN`
+  专门留在脚本层，读完即 `unset`，不会随子进程环境继续传播。所有配置写入
   `mktemp -d` 下的 `.env` 并通过 `--env` 显式传入。二进制、`testdata/bundle` 副本、
   `meta.fake.json`、响应体与日志都在该临时目录，`trap` 回收后台服务与目录。
+
+### 真实 PostgreSQL 前置条件
+
+用例 id 固定，上一轮残留的 `content_hash` 会让下一轮读到 404，因此**每次运行前**
+都要重建主库、`<db>_restore`、`<db>_merge` 三个空库。主库还要有 sanctioned SQL
+（`testdata/bundle/references/revenue.sql`）查询的最小 `orders` fixture：
+
+```sql
+CREATE TABLE orders (
+  order_id bigserial PRIMARY KEY,
+  amount numeric NOT NULL,
+  placed_at timestamptz NOT NULL,
+  status text NOT NULL
+);
+INSERT INTO orders (amount, placed_at, status)
+VALUES (1250, '2026-01-15T00:00:00Z', 'booked');
+```
+
+离线 fake 自带确定结果，不需要这张表；真实 PG 下缺表会让 `C17` / `H09` / `S08`
+的 `postgres` runtime 返回 502。脚本只连接这三个库，不创建、清空或删除它们。
 
 ## 参数与退出码
 
@@ -32,6 +59,7 @@ make e2e E2E_ARGS='--no-gates'            # 跳过 G02–G08 慢门禁（G09/G10
 | `--no-gates` | 跳过第 8 组的 G02–G08（`go vet` / `go test` / `make` 门禁，二进制构建始终执行）；`G09`/`G10` 证明覆盖率门禁自身，**不受此开关影响** |
 | `--keep` | 保留临时工作目录，便于查看 `serve-*.log`、`gate-*.log` |
 | `--filter REGEX` | 只报告编号匹配用例的结果（底层请求照常执行，便于保持服务状态一致），如 `'^H'`、`'^(C\|S)'` |
+| `--postgres-dsn DSN` | 用真实 PostgreSQL 跑完整套件；DSN 必须是带库名的 `postgres://` URL。restore/merge 档位自动改连 `<db>_restore` / `<db>_merge`，三者需预先创建且为空。`E2E_PG_DSN` 等价，适合 `make e2e` |
 | `--help` | 显示帮助 |
 
 退出码：`0` 全部通过；`1` 有用例失败；`2` 用法/环境/构建错误。
@@ -50,7 +78,7 @@ make e2e E2E_ARGS='--no-gates'            # 跳过 G02–G08 慢门禁（G09/G10
 | 远程引擎 | `E01`–`E14` | `AGENTMEM_GRAPH_BACKEND=remote` 指向本地回环桩：节点/schema/统计/邻域/最短路/检索/可回答性读取经真实 HTTP 被转发（读到的不是本地索引）；引擎侧只收到 bearer 与令牌派生的 `X-Agentmem-Subject`，主体不进查询串；引擎 500 响应中的 DSN 等细节被边界脱敏为固定错误体；写节点与重建被 422 拒绝且既不触达引擎也不落正文；无令牌、端点主机未进白名单时进程在监听前退出；`validate` 侧缺 URL / 令牌变量名非法的故障关闭 |
 | 安全 | `S01`–`S28` | 7 个 scope 的权限矩阵（正反向）、公开 `/healthz`、401 + `WWW-Authenticate`、未知令牌、`health:read` 不足、全 scope 令牌；请求体与查询串 `subject` 伪造；私有文档 ACL（owner 可读 / 他人统一 404）；`Origin: null`、跨站未授权/白名单放行；405 在鉴权之后；错误体不回显凭据；`S21` 开启鉴权时控制台仍公开可读；`S22`–`S24` MCP 写开关 + 工具级 scope（写入成功、只读令牌被拒且不落盘、缺 `graph:write` 被拒）；`S25` `/mcp` 在分发前先鉴权；`S26`/`S27` REST 图写需要 `graph:write`、reindex 需要 `migrate:run`；`S28` 备份读取需要 `audit:read`、创建与恢复需要 `migrate:run` |
 | 限流 | `R01` | 独立低限额档位，突发请求触发 429 及固定错误体 |
-| 跨进程 | `X01`–`X05` | 服务停止后 CLI 仍能看到 HTTP 写入的概念、路由审计、计算留痕；快照合法；OKF 正文落盘 |
+| 跨进程 | `X01`–`X05` | 服务停止后 CLI 仍能看到 HTTP 写入的概念、路由审计、计算留痕；离线模式快照合法，真实 PG 模式无 fake 快照且 CLI 能从 PG 读回 CLI/HTTP 写入的概念；OKF 正文落盘 |
 | Web | `W01`–`W06` | 自带 CSP、无外链 CDN、API 文档镜像 28 条 method+path、13 语言与 ≥10 个离线测试文件（下限断言，新增测试文件不需改门禁）、`bun test`、`W06` 试调用元数据与 `sessionStorage` 令牌约定 |
 | 门禁 | `G02`–`G10` | `go vet`、`go test ./... -count=1`、`go build ./...`、`make validate`、`make check-boundaries`、`make eval`、`make check-trust-store`；`G09` 用一份故意 50% 的 profile 证明覆盖率门禁会失败，`G10` 证明 `make cover` 同时接在 `Makefile` 与 CI。`G09`/`G10` 在 `--no-gates` 下同样执行（否则摘掉 `make cover` 时 CI 仍会全绿） |
 
@@ -77,6 +105,9 @@ make e2e E2E_ARGS='--no-gates'            # 跳过 G02–G08 慢门禁（G09/G10
 - 远程引擎桩（`engine_stub.py`）每次请求只往日志写方法、路径、id、是否带 bearer
   （不写令牌值）、转发的 subject，以及 subject 是否出现在查询串；因此“身份只走头部”、
   “写请求没有触达引擎”这两条不变量是被观测到的，而不是被假设的。
+- 真实 PG 模式只替换元数据后端，不改请求顺序与用例编号：`H01` 断言启动日志
+  `postgres=configured`、`H02` 断言 `/healthz` 的 `postgres=configured`，`X04` 断言
+  不产生 `meta.fake.json` 且 CLI 能读回 CLI/HTTP 两侧写入的概念；其余断言原样执行。
 - 用例编号是 `--filter` 与本文矩阵的公开句柄，启动时先扫描脚本自身的 `begin_case`
   字面量；出现重复编号直接以退出码 2 拒绝运行，避免一个编号静默代表两组用例。
 - 全量（含门禁）为 241 条：`PASS=241 FAIL=0 SKIP=0`；`--no-gates` 时为 235 行
