@@ -85,6 +85,7 @@ AGENTMEM_AUTH_TOKENS='[
 ```
 
 - JSON 严格解析：未知字段、非 64 位十六进制摘要、重复摘要、空 subject、空 scopes、未知权限都会让 `config.Load` 失败。
+- 唯一例外是校验规范模板 `.env.example`（`make validate` 与配置测试走这条路径）：文档占位符 `<64 hex sha256>` 会在校验前被剥离；若模板里没有真实摘要，鉴权开关随之关闭，占位符永远不会成为可登录的 bearer。真实 `.env` 与进程环境仍按上述规则 fail-closed，复制模板后必须替换占位符才能启动服务。
 - 比较是常量时间（`crypto/subtle.ConstantTimeCompare`），逐个比完所有摘要，耗时与命中位置无关。
 - **轮换**：向 `AGENTMEM_AUTH_TOKENS` 追加新摘要 → 重启进程 → 客户端切流 → 删除旧摘要 → 再次重启。轮换窗口内新旧令牌并存。当前实现不支持热加载与集中吊销，见第 9 节。
 

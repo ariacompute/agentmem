@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
@@ -19,6 +20,14 @@ const (
 	EnvFileVar = "AGENTMEM_ENV_FILE"
 	// AdaptersVar carries the adapter list as a JSON array.
 	AdaptersVar = "AGENTMEM_ADAPTERS"
+	// exampleEnvFile is the canonical template loaded by `make validate` and
+	// the config test. It documents values; it is not a runnable .env.
+	exampleEnvFile = ".env.example"
+	// exampleTokenDigest is the placeholder written in .env.example. It is
+	// accepted only while validating that template, never as a credential.
+	exampleTokenDigest = "<64 hex sha256>"
+	authTokensVar      = "AGENTMEM_AUTH_TOKENS"
+	authEnabledVar     = "AGENTMEM_AUTH_ENABLED"
 )
 
 type envSetter func(*Config, string) error
@@ -99,23 +108,73 @@ func computeSidecarsSetter(c *Config, v string) error {
 
 // tokensSetter uses the same strict JSON discipline as adaptersSetter: unknown
 // fields and trailing data are hard errors, and an empty value means "no
-// tokens" so the documented .env.example placeholder stays loadable.
+// tokens" so an operator can disable authentication explicitly.
 func tokensSetter(c *Config, v string) error {
 	if strings.TrimSpace(v) == "" {
 		c.Auth.Tokens = nil
 		return nil
 	}
+	list, err := decodeTokens(v)
+	if err != nil {
+		return err
+	}
+	c.Auth.Tokens = list
+	return nil
+}
+
+// decodeTokens is shared by runtime loading and template normalisation so both
+// paths reject unknown fields and trailing data before validation.
+func decodeTokens(v string) ([]AuthTokenSpec, error) {
 	dec := json.NewDecoder(strings.NewReader(v))
 	dec.DisallowUnknownFields()
 	var list []AuthTokenSpec
 	if err := dec.Decode(&list); err != nil {
-		return fmt.Errorf("expected a JSON array of auth tokens: %w", err)
+		return nil, fmt.Errorf("expected a JSON array of auth tokens: %w", err)
 	}
 	var trailing any
 	if err := dec.Decode(&trailing); !errors.Is(err, io.EOF) {
-		return errors.New("unexpected trailing data after the tokens array")
+		return nil, errors.New("unexpected trailing data after the tokens array")
 	}
-	c.Auth.Tokens = list
+	return list, nil
+}
+
+// isExampleEnvPath recognises the canonical template name. File values from
+// that template may carry documented placeholders; process env overrides never
+// get this treatment.
+func isExampleEnvPath(path string) bool {
+	return filepath.Base(path) == exampleEnvFile
+}
+
+// exampleSafeFileValues strips the documented token placeholder from the
+// canonical template before validation. The template is a schema sample, not a
+// credential set: a placeholder digest would otherwise become a publicly known
+// bearer token. A real .env copied from the template stays fail-closed and must
+// be edited before the service can start.
+func exampleSafeFileValues(path string, values map[string]string) error {
+	raw, ok := values[authTokensVar]
+	if !ok || strings.TrimSpace(raw) == "" {
+		return nil
+	}
+	tokens, err := decodeTokens(raw)
+	if err != nil {
+		return fmt.Errorf("config: %s: %s: %w", path, authTokensVar, err)
+	}
+	kept := make([]AuthTokenSpec, 0, len(tokens))
+	for _, token := range tokens {
+		if strings.TrimSpace(token.TokenSHA256) != exampleTokenDigest {
+			kept = append(kept, token)
+		}
+	}
+	if len(kept) == len(tokens) {
+		return nil
+	}
+	// AuthTokenSpec only holds strings and a string slice, so marshalling the
+	// filtered list cannot fail; no defensive branch is needed here.
+	encoded, _ := json.Marshal(kept)
+	values[authTokensVar] = string(encoded)
+	if len(kept) == 0 {
+		values[authEnabledVar] = "false"
+	}
 	return nil
 }
 
@@ -188,8 +247,8 @@ var envSpecs = []struct {
 	{AdaptersVar, adaptersSetter},
 	{"AGENTMEM_ACL_DEFAULT_VISIBILITY", strSetter(func(c *Config) *string { return &c.ACL.DefaultVisibility })},
 	{"AGENTMEM_ACL_DEFAULT_OWNER", strSetter(func(c *Config) *string { return &c.ACL.DefaultOwner })},
-	{"AGENTMEM_AUTH_ENABLED", boolSetter(func(c *Config) *bool { return &c.Auth.Enabled })},
-	{"AGENTMEM_AUTH_TOKENS", tokensSetter},
+	{authEnabledVar, boolSetter(func(c *Config) *bool { return &c.Auth.Enabled })},
+	{authTokensVar, tokensSetter},
 	{"AGENTMEM_ALLOWED_ORIGINS", listSetter(func(c *Config) *[]string { return &c.Auth.AllowedOrigins })},
 	{"AGENTMEM_EGRESS_ALLOWED_HOSTS", listSetter(func(c *Config) *[]string { return &c.Egress.AllowedHosts })},
 	{"AGENTMEM_RATE_RPS", intSetter(func(c *Config) *int { return &c.RateLimit.RPS })},
@@ -245,6 +304,14 @@ func Load(path string) (*Config, error) {
 	}
 	if err := rejectUnknownEnvKeys(path, fileValues); err != nil {
 		return nil, err
+	}
+	// Only the canonical template may carry documented placeholders. Normalise
+	// its file values before process env overrides are layered on top, so an
+	// injected AGENTMEM_AUTH_TOKENS is always held to the strict digest rule.
+	if isExampleEnvPath(path) {
+		if err := exampleSafeFileValues(path, fileValues); err != nil {
+			return nil, err
+		}
 	}
 	values := make(map[string]string, len(fileValues)+len(envSetterByKey))
 	for k, v := range fileValues {

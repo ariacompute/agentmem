@@ -2,6 +2,7 @@ package config
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -11,6 +12,16 @@ import (
 func writeEnv(t *testing.T, content string) string {
 	t.Helper()
 	p := filepath.Join(t.TempDir(), ".env")
+	if err := os.WriteFile(p, []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
+func writeExampleEnv(t *testing.T, lines ...string) string {
+	t.Helper()
+	p := filepath.Join(t.TempDir(), exampleEnvFile)
+	content := strings.Join(append([]string{"AGENTMEM_MODE=dev"}, lines...), "\n") + "\n"
 	if err := os.WriteFile(p, []byte(content), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -209,6 +220,90 @@ func TestExampleEnvFileIsValid(t *testing.T) {
 		if !found[required] {
 			t.Fatalf("missing supported key %q", required)
 		}
+	}
+}
+
+func tokenJSON(digests ...string) string {
+	parts := make([]string, 0, len(digests))
+	for i, digest := range digests {
+		parts = append(parts, fmt.Sprintf(
+			`{"token_sha256":%q,"subject":"user%d","scopes":["knowledge:read"]}`, digest, i))
+	}
+	return "[" + strings.Join(parts, ",") + "]"
+}
+
+// The canonical template documents a token digest placeholder. Loading it for
+// validation must succeed, but the placeholder must never survive as a bearer
+// credential: a template with no real token comes back with auth disabled.
+func TestExampleTemplateTokenNormalisation(t *testing.T) {
+	valid := strings.Repeat("a", 64)
+	cases := []struct {
+		name        string
+		lines       []string
+		wantEnabled bool
+		wantDigests []string
+	}{
+		{"no token key", []string{"AGENTMEM_AUTH_ENABLED=false"}, false, nil},
+		{"empty token list", []string{"AGENTMEM_AUTH_ENABLED=false", "AGENTMEM_AUTH_TOKENS=''"}, false, nil},
+		{
+			"placeholder only",
+			[]string{"AGENTMEM_AUTH_ENABLED=true", `AGENTMEM_AUTH_TOKENS='` + tokenJSON(exampleTokenDigest) + `'`},
+			false, nil,
+		},
+		{
+			"real token only",
+			[]string{"AGENTMEM_AUTH_ENABLED=true", `AGENTMEM_AUTH_TOKENS='` + tokenJSON(valid) + `'`},
+			true, []string{valid},
+		},
+		{
+			"placeholder plus real",
+			[]string{"AGENTMEM_AUTH_ENABLED=true", `AGENTMEM_AUTH_TOKENS='` + tokenJSON(exampleTokenDigest, valid) + `'`},
+			true, []string{valid},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg, err := Load(writeExampleEnv(t, tc.lines...))
+			if err != nil {
+				t.Fatalf("template must load cleanly: %v", err)
+			}
+			if cfg.Auth.Enabled != tc.wantEnabled {
+				t.Fatalf("auth.enabled = %v, want %v", cfg.Auth.Enabled, tc.wantEnabled)
+			}
+			if len(cfg.Auth.Tokens) != len(tc.wantDigests) {
+				t.Fatalf("tokens = %+v, want %d entries", cfg.Auth.Tokens, len(tc.wantDigests))
+			}
+			for i, want := range tc.wantDigests {
+				if cfg.Auth.Tokens[i].TokenSHA256 != want {
+					t.Fatalf("tokens[%d].token_sha256 = %q, want %q", i, cfg.Auth.Tokens[i].TokenSHA256, want)
+				}
+			}
+		})
+	}
+}
+
+func TestExampleTemplateMalformedTokensFailClosed(t *testing.T) {
+	p := writeExampleEnv(t, `AGENTMEM_AUTH_TOKENS='not-json'`)
+	if _, err := Load(p); err == nil {
+		t.Fatal("malformed token JSON in the template must still fail closed")
+	}
+}
+
+func TestRuntimeEnvRejectsExampleTokenPlaceholder(t *testing.T) {
+	p := writeEnv(t, strings.Join([]string{
+		"AGENTMEM_AUTH_ENABLED=true",
+		`AGENTMEM_AUTH_TOKENS='` + tokenJSON(exampleTokenDigest) + `'`,
+	}, "\n")+"\n")
+	if _, err := Load(p); err == nil {
+		t.Fatal("a real .env must reject the documented digest placeholder")
+	}
+}
+
+func TestProcessEnvOverrideRejectsExampleTokenPlaceholder(t *testing.T) {
+	t.Setenv(authTokensVar, tokenJSON(exampleTokenDigest))
+	p := writeExampleEnv(t, "AGENTMEM_AUTH_ENABLED=false")
+	if _, err := Load(p); err == nil {
+		t.Fatal("process env overrides must never be treated as template placeholders")
 	}
 }
 
