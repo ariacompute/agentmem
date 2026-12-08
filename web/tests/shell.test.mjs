@@ -279,6 +279,15 @@ describe('console shell', () => {
     assert.equal(html.lang, 'en')
     assert.equal(html.dir, 'ltr')
     assert.equal(html.dataset.theme, 'dark')
+    const mark = descendants(app).find((node) => node._classes.has('brand-mark'))
+    assert.ok(mark, 'the Aria Compute brand mark is missing')
+    assert.match(mark.innerHTML, /viewBox="1 1 62 62"/)
+    assert.match(mark.innerHTML, /M12 53 23 11/)
+    assert.match(mark.innerHTML, /aria-hidden="true"/)
+    assert.equal(
+      descendants(app).find((node) => node._classes.has('brand-name'))?.textContent,
+      'AgentMem',
+    )
     assert.ok(descendants(app).some((node) => node.textContent === 'Service health'))
     assert.ok(descendants(app).some((node) => node.textContent.includes('concepts/example')))
     assert.equal(descendants(app).filter((node) => node._classes.has('footer')).length, 1)

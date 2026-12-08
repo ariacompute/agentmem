@@ -82,4 +82,20 @@ describe('content security policy', () => {
     assert.equal(/\son[a-z]+\s*=\s*["']/i.test(html), false, 'inline event handler in index.html')
     assert.equal(html.includes('<style'), false, 'styles belong in style.css')
   })
+
+  it('ships the Aria Compute badge for both browser chrome themes', () => {
+    assert.match(
+      html,
+      /<link rel="icon" href="\.\/assets\/favicon\.svg" type="image\/svg\+xml" media="\(prefers-color-scheme: light\)" \/>/,
+    )
+    assert.match(
+      html,
+      /<link rel="icon" href="\.\/assets\/favicon-dark\.svg" type="image\/svg\+xml" media="\(prefers-color-scheme: dark\)" \/>/,
+    )
+  })
+
+  it('names the console AgentMem in the document title and description', () => {
+    assert.match(html, /<title>AgentMem<\/title>/)
+    assert.match(html, /content="AgentMem status console and HTTP API documentation\."/)
+  })
 })

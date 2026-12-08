@@ -165,14 +165,22 @@ button:focus-visible {
 .brand-mark {
   width: 28px;
   height: 28px;
-  display: grid;
-  place-items: center;
-  border-radius: 8px;
-  background: var(--accent);
-  color: var(--accent-ink);
-  font-weight: 700;
-  font-size: 15px;
-  letter-spacing: -0.04em;
+  display: block;
+  flex: none;
+}
+
+.brand-glyph {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.brand-badge-bg {
+  fill: var(--accent);
+}
+
+.brand-badge-fg {
+  stroke: var(--accent-ink);
 }
 
 .brand-name {

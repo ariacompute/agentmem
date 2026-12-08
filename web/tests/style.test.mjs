@@ -6,6 +6,7 @@ import { describe, it } from 'node:test'
 
 const WEB = fileURLToPath(new URL('../', import.meta.url))
 const SRC = join(WEB, 'src')
+const ASSETS = join(WEB, 'assets')
 const INDEX = join(WEB, 'index.html')
 
 // Any hue word here would mean the monochrome design has started to drift.
@@ -39,12 +40,12 @@ function walk(dir) {
   for (const entry of readdirSync(dir)) {
     const path = join(dir, entry)
     if (statSync(path).isDirectory()) out.push(...walk(path))
-    else if (/\.(js|css)$/.test(entry)) out.push(path)
+    else if (/\.(js|css|svg)$/.test(entry)) out.push(path)
   }
   return out
 }
 
-const FILES = [...walk(SRC), INDEX]
+const FILES = [...walk(SRC), ...walk(ASSETS), INDEX]
 
 function hexSamples(source) {
   const samples = []
@@ -99,6 +100,24 @@ describe('monochrome guard', () => {
         assert.equal(new RegExp(`\\b${word}\\b`).test(source), false, `${file} mentions "${word}"`)
       }
     }
+  })
+})
+
+describe('Aria Compute badge', () => {
+  const light = readFileSync(join(ASSETS, 'favicon.svg'), 'utf8')
+  const dark = readFileSync(join(ASSETS, 'favicon-dark.svg'), 'utf8')
+
+  it('reuses the same mark in both browser chrome themes', () => {
+    for (const [name, svg] of [['light', light], ['dark', dark]]) {
+      assert.match(svg, /viewBox="1 1 62 62"/, `${name} favicon has the wrong viewBox`)
+      for (const stroke of ['M12 53 23 11', 'cx="41" cy="37" r="11"', 'M51 54V27']) {
+        assert.ok(svg.includes(stroke), `${name} favicon is missing ${stroke}`)
+      }
+    }
+    assert.match(light, /fill="#0d0d0d"/)
+    assert.match(light, /stroke="#f5f5f5"/)
+    assert.match(dark, /fill="#f5f5f5"/)
+    assert.match(dark, /stroke="#0d0d0d"/)
   })
 })
 

@@ -56,6 +56,17 @@ const initialView = new URLSearchParams(initialSearch).get('view')
 let view = VIEWS.includes(initialView) ? initialView : 'status'
 let langMenuOpen = false
 
+// The Aria Compute badge shared with agenthub: a rounded-square mark whose two
+// inks come from the theme tokens, so it costs no separate image request.
+const BRAND_MARK = `<svg class="brand-glyph" viewBox="1 1 62 62" width="28" height="28" aria-hidden="true" focusable="false">
+  <rect class="brand-badge-bg" x="1" y="1" width="62" height="62" rx="18" />
+  <g class="brand-badge-fg" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M12 53 23 11" stroke-width="8" />
+    <circle cx="41" cy="37" r="11" stroke-width="6" />
+    <path d="M51 54V27" stroke-width="6" />
+  </g>
+</svg>`
+
 function buildLangSwitcher() {
   const wrap = el('div', 'lang')
   const current = LANGUAGES.find(([code]) => code === getLang())?.[1] ?? 'English'
@@ -105,8 +116,10 @@ function buildTopbar() {
   const inner = el('div', 'topbar-inner')
 
   const brand = el('div', 'brand')
-  brand.appendChild(el('span', 'brand-mark', 'a'))
-  brand.appendChild(el('span', 'brand-name', 'agentmem'))
+  const mark = el('span', 'brand-mark')
+  mark.innerHTML = BRAND_MARK
+  brand.appendChild(mark)
+  brand.appendChild(el('span', 'brand-name', 'AgentMem'))
   inner.appendChild(brand)
 
   const tabs = el('nav', 'tabs')

@@ -105,7 +105,7 @@ export const API_KEYS = [
 const rows = {
   en: [
     'API documentation',
-    'Every endpoint agentmem answers, and the conventions behind them.',
+    'Every endpoint AgentMem answers, and the conventions behind them.',
     'On this page',
     'Overview and conventions',
     'HTTP endpoints',
@@ -193,7 +193,7 @@ const rows = {
   ],
   zh: [
     'API 文档',
-    'agentmem 提供的全部接口，以及调用前需要知道的约定。',
+    'AgentMem 提供的全部接口，以及调用前需要知道的约定。',
     '本页目录',
     '概览与通用约定',
     'HTTP 端点',
@@ -281,7 +281,7 @@ const rows = {
   ],
   'zh-TW': [
     'API 文件',
-    'agentmem 提供的所有介面，以及呼叫前需要知道的約定。',
+    'AgentMem 提供的所有介面，以及呼叫前需要知道的約定。',
     '本頁目錄',
     '概覽與通用約定',
     'HTTP 端點',
@@ -369,7 +369,7 @@ const rows = {
   ],
   es: [
     'Documentación de la API',
-    'Todos los endpoints que atiende agentmem y las convenciones que los rigen.',
+    'Todos los endpoints que atiende AgentMem y las convenciones que los rigen.',
     'En esta página',
     'Resumen y convenciones',
     'Endpoints HTTP',
@@ -457,7 +457,7 @@ const rows = {
   ],
   fr: [
     'Documentation de l’API',
-    'Tous les endpoints servis par agentmem et les conventions associées.',
+    'Tous les endpoints servis par AgentMem et les conventions associées.',
     'Sur cette page',
     'Vue d’ensemble et conventions',
     'Endpoints HTTP',
@@ -545,7 +545,7 @@ const rows = {
   ],
   de: [
     'API-Dokumentation',
-    'Alle Endpunkte von agentmem und die dahinter liegenden Konventionen.',
+    'Alle Endpunkte von AgentMem und die dahinter liegenden Konventionen.',
     'Auf dieser Seite',
     'Überblick und Konventionen',
     'HTTP-Endpunkte',
@@ -633,7 +633,7 @@ const rows = {
   ],
   it: [
     'Documentazione API',
-    'Tutti gli endpoint serviti da agentmem e le relative convenzioni.',
+    'Tutti gli endpoint serviti da AgentMem e le relative convenzioni.',
     'In questa pagina',
     'Panoramica e convenzioni',
     'Endpoint HTTP',
@@ -721,7 +721,7 @@ const rows = {
   ],
   ru: [
     'Документация API',
-    'Все endpoints, которые обслуживает agentmem, и связанные с ними соглашения.',
+    'Все endpoints, которые обслуживает AgentMem, и связанные с ними соглашения.',
     'На этой странице',
     'Обзор и соглашения',
     'HTTP-эндпоинты',
@@ -809,7 +809,7 @@ const rows = {
   ],
   ja: [
     'API ドキュメント',
-    'agentmem が応答するすべてのエンドポイントと、その前提となる規約。',
+    'AgentMem が応答するすべてのエンドポイントと、その前提となる規約。',
     'このページの内容',
     '概要と共通規約',
     'HTTP エンドポイント',
@@ -897,7 +897,7 @@ const rows = {
   ],
   ko: [
     'API 문서',
-    'agentmem이 응답하는 모든 엔드포인트와 그 전제가 되는 규약.',
+    'AgentMem이 응답하는 모든 엔드포인트와 그 전제가 되는 규약.',
     '이 페이지에서',
     '개요와 공통 규약',
     'HTTP 엔드포인트',
@@ -985,7 +985,7 @@ const rows = {
   ],
   pt: [
     'Documentação da API',
-    'Todos os endpoints respondidos pelo agentmem e as convenções por trás deles.',
+    'Todos os endpoints respondidos pelo AgentMem e as convenções por trás deles.',
     'Nesta página',
     'Visão geral e convenções',
     'Endpoints HTTP',
@@ -1073,7 +1073,7 @@ const rows = {
   ],
   ar: [
     'وثائق واجهة API',
-    'كل النقاط التي يجيب عليها agentmem والاتفاقيات المرتبطة بها.',
+    'كل النقاط التي يجيب عليها AgentMem والاتفاقيات المرتبطة بها.',
     'في هذه الصفحة',
     'نظرة عامة والاتفاقيات',
     'نقاط HTTP',
@@ -1161,7 +1161,7 @@ const rows = {
   ],
   hi: [
     'API दस्तावेज़',
-    'agentmem द्वारा उत्तर दिए जाने वाले सभी एंडपॉइंट और उनसे जुड़ी परंपराएँ।',
+    'AgentMem द्वारा उत्तर दिए जाने वाले सभी एंडपॉइंट और उनसे जुड़ी परंपराएँ।',
     'इस पृष्ठ पर',
     'सारांश और सामान्य नियम',
     'HTTP एंडपॉइंट',
