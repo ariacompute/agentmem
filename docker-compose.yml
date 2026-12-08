@@ -36,6 +36,9 @@ services:
         # reachable there. Override with `GOPROXY=https://proxy.golang.org,direct`
         # on machines with direct internet access.
         GOPROXY: ${GOPROXY:-https://goproxy.cn,direct}
+        # Optional build stamp shown as "tag@commit" in the console footer.
+        VERSION: ${VERSION:-dev}
+        COMMIT: ${COMMIT:-unknown}
     depends_on:
       postgres:
         condition: service_healthy

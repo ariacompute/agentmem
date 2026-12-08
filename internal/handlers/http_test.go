@@ -114,6 +114,22 @@ func newTestServerWithOptions(t *testing.T, opts Options) *httptest.Server {
 	return srv
 }
 
+func TestHealthReportsBuildStamp(t *testing.T) {
+	srv := newTestServer(t)
+	resp, body := doJSON(t, http.MethodGet, srv.URL+"/healthz", nil, "")
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("healthz status = %d", resp.StatusCode)
+	}
+	var health map[string]any
+	if err := json.Unmarshal([]byte(body), &health); err != nil {
+		t.Fatalf("healthz body: %v", err)
+	}
+	if health["version"] != config.Version || health["commit"] != config.Commit {
+		t.Fatalf("healthz stamp = %v@%v, want %q@%q",
+			health["version"], health["commit"], config.Version, config.Commit)
+	}
+}
+
 func postJSON(t *testing.T, url string, payload any) (*http.Response, map[string]any) {
 	t.Helper()
 	body, err := json.Marshal(payload)

@@ -120,6 +120,10 @@ func TestServiceLifecycle(t *testing.T) {
 	if health["status"] != "ok" && health["status"] != "degraded" {
 		t.Fatalf("health = %+v", health)
 	}
+	if health["version"] != config.Version || health["commit"] != config.Commit {
+		t.Fatalf("build stamp = %q@%q, want %q@%q",
+			health["version"], health["commit"], config.Version, config.Commit)
+	}
 	if health["postgres"] != "fake (offline)" {
 		t.Fatalf("postgres mode = %q", health["postgres"])
 	}

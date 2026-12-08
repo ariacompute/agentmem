@@ -34,6 +34,17 @@ func TestDefaultIsValid(t *testing.T) {
 	}
 }
 
+// Build stamping uses -X on these vars, so they must stay mutable strings and
+// a bare build must advertise its unstamped state instead of a fake release.
+func TestBuildStampIsLinkerOverridable(t *testing.T) {
+	if strings.TrimSpace(Version) == "" || strings.TrimSpace(Commit) == "" {
+		t.Fatalf("build stamp must never be empty: version=%q commit=%q", Version, Commit)
+	}
+	if strings.ContainsAny(Version, " \n\t") || strings.ContainsAny(Commit, " \n\t") {
+		t.Fatalf("build stamp must be a single token: version=%q commit=%q", Version, Commit)
+	}
+}
+
 func TestLoadRejectsUnknownKeys(t *testing.T) {
 	p := writeEnv(t, "AGENTMEM_ADDR=127.0.0.1:9000\nAGENTMEM_NOPE=1\n")
 	if _, err := Load(p); err == nil {

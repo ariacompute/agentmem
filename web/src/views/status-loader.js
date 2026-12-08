@@ -21,10 +21,20 @@ function messageOf(reason) {
   return t('shell', 'apiError') + (reason && reason.message ? reason.message : '')
 }
 
+// The server stamps the release tag and revision at build time. This is
+// machine data, not prose: trimming the revision here keeps the footer compact
+// even when a caller passes a full hash. No stamp, no footer line.
+function buildLabel(health) {
+  const version = String(health?.version ?? '')
+  const commit = String(health?.commit ?? '').slice(0, 7)
+  return commit ? `${version}@${commit}` : version
+}
+
 /**
  * Reads health and recent decisions with allSettled so one failure cannot hide
  * the other result. The returned strings are already localised; the caller
- * only decides which card displays them.
+ * only decides which card displays them. The build label is derived from the
+ * public health snapshot so it appears on every view, not just Status.
  */
 export async function loadStatusSnapshot(fetchImpl = globalThis.fetch, token = '') {
   const authorized = token ? { headers: { Authorization: `Bearer ${token}` } } : undefined
@@ -48,5 +58,12 @@ export async function loadStatusSnapshot(fetchImpl = globalThis.fetch, token = '
       : messageOf(reason)
   }
 
-  return { health, decisions, healthError, decisionsError, loaded: true }
+  return {
+    health,
+    decisions,
+    build: buildLabel(health),
+    healthError,
+    decisionsError,
+    loaded: true,
+  }
 }

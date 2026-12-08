@@ -357,9 +357,15 @@ func (s *KnowledgeService) ComputationAudit(ctx context.Context, conceptID strin
 	return s.Compute.List(ctx, conceptID, limit)
 }
 
-// Health reports the state of all dependencies.
+// Health reports the state of all dependencies and the build stamp the console
+// renders as "tag@commit" in its footer. The stamp is build metadata, not a
+// dependency, so it stays in the same public snapshot even when offline.
 func (s *KnowledgeService) Health(ctx context.Context) map[string]string {
-	out := map[string]string{"status": "ok"}
+	out := map[string]string{
+		"status":  "ok",
+		"version": config.Version,
+		"commit":  config.Commit,
+	}
 	if s.Config.Postgres.DSN == "" {
 		out["postgres"] = "fake (offline)"
 	} else {

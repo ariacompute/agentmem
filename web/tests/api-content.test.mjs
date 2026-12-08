@@ -198,6 +198,9 @@ describe('api-content endpoints', () => {
 
   it('keeps the samples true to what the server actually answers', () => {
     const health = JSON.parse(endpoints.find((entry) => entry.path === '/healthz').response)
+    // Mirrors internal/config: the footer reads the same build stamp.
+    assert.equal(health.version, 'v1.5.0')
+    assert.equal(health.commit, 'cd9a8b9')
     // Mirrors internal/compute/runtime.go: RuntimeNames is the fixed list.
     assert.equal(health.compute_runtimes, 'bigquery,dbt,looker,postgres,python')
 

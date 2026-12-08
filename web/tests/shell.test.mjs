@@ -232,7 +232,15 @@ globalThis.fetch = async (url) => {
   const target = String(url)
   const path = target.split('?')[0]
   if (path === '/healthz') {
-    return { ok: true, json: async () => ({ status: 'ok', postgres: 'fake (offline)' }) }
+    return {
+      ok: true,
+      json: async () => ({
+        status: 'ok',
+        postgres: 'fake (offline)',
+        version: 'v1.5.0',
+        commit: 'cd9a8b9ffffffff',
+      }),
+    }
   }
   if (path === '/v1/backup') {
     return {
@@ -288,6 +296,7 @@ describe('console shell', () => {
       descendants(app).find((node) => node._classes.has('brand-name'))?.textContent,
       'AgentMem',
     )
+    assert.ok(findByText(app, 'footer-build', 'v1.5.0@cd9a8b9'), 'footer build stamp is missing')
     assert.ok(descendants(app).some((node) => node.textContent === 'Service health'))
     assert.ok(descendants(app).some((node) => node.textContent.includes('concepts/example')))
     assert.equal(descendants(app).filter((node) => node._classes.has('footer')).length, 1)

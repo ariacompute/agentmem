@@ -119,6 +119,8 @@ export const endpoints = [
     request: 'GET /healthz',
     response: `{
   "status": "ok",
+  "version": "v1.5.0",
+  "commit": "cd9a8b9",
   "postgres": "fake (offline)",
   "compute_runtimes": "bigquery,dbt,looker,postgres,python",
   "adapter:memory": "ok"

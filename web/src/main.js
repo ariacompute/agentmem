@@ -35,6 +35,7 @@ const root = document.getElementById('app')
 
 const statusState = {
   health: {},
+  build: '',
   decisions: [],
   healthError: '',
   decisionsError: '',
@@ -185,6 +186,7 @@ function buildFooter() {
   const footer = el('footer', 'footer')
   const inner = el('div', 'footer-inner')
   inner.appendChild(el('span', null, t('shell', 'subtitle')))
+  if (statusState.build) inner.appendChild(el('span', 'footer-build', statusState.build))
   const meta = el('div', 'footer-meta')
   meta.appendChild(el('span', null, t('shell', 'footerSource')))
   meta.appendChild(chip(getLang()))

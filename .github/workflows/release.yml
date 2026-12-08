@@ -48,6 +48,15 @@ jobs:
             *) PKG_VERSION="0.0.0" ;;
           esac
 
+          # The footer stamp keeps the release tag verbatim (vX.Y.Z), while
+          # artifact names above drop the leading v. Both come from the same
+          # ref; the commit is always seven characters.
+          TAG="$(printf '%s' "$GITHUB_REF_NAME" | tr -c 'A-Za-z0-9._-' '_')"
+          [ -n "$TAG" ] || TAG="dev"
+          COMMIT="$(git rev-parse HEAD 2>/dev/null | cut -c1-7)"
+          [ -n "$COMMIT" ] || COMMIT="${GITHUB_SHA:0:7}"
+          STAMP_LDFLAGS="-s -w -X agentmem/internal/config.Version=${TAG} -X agentmem/internal/config.Commit=${COMMIT}"
+
           mkdir -p dist build
 
           # Documents shipped in every archive and installer.
@@ -71,7 +80,7 @@ jobs:
             rm -rf "$work"
             mkdir -p "$work"
             CGO_ENABLED=0 GOOS=linux GOARCH="$arch" go build \
-              -trimpath -ldflags="-s -w" -o "$work/agentmem" ./cmd/agentmem
+              -trimpath -ldflags="${STAMP_LDFLAGS}" -o "$work/agentmem" ./cmd/agentmem
             stage_docs "$work"
             tar -czf "dist/${name}.tar.gz" -C build "$name"
 
@@ -102,7 +111,7 @@ jobs:
             rm -rf "$work"
             mkdir -p "$work"
             CGO_ENABLED=0 GOOS=windows GOARCH="$arch" go build \
-              -trimpath -ldflags="-s -w" -o "$work/agentmem.exe" ./cmd/agentmem
+              -trimpath -ldflags="${STAMP_LDFLAGS}" -o "$work/agentmem.exe" ./cmd/agentmem
             stage_docs "$work"
             (cd build && zip -qr "../dist/${name}.zip" "$name")
           done
@@ -188,6 +197,11 @@ jobs:
           REF="${GITHUB_REF_NAME#v}"
           VERSION="$(printf '%s' "$REF" | tr -c 'A-Za-z0-9._-' '_')"
           [ -n "$VERSION" ] || VERSION="dev"
+          TAG="$(printf '%s' "$GITHUB_REF_NAME" | tr -c 'A-Za-z0-9._-' '_')"
+          [ -n "$TAG" ] || TAG="dev"
+          COMMIT="$(git rev-parse HEAD 2>/dev/null | cut -c1-7)"
+          [ -n "$COMMIT" ] || COMMIT="${GITHUB_SHA:0:7}"
+          STAMP_LDFLAGS="-s -w -X agentmem/internal/config.Version=${TAG} -X agentmem/internal/config.Commit=${COMMIT}"
 
           mkdir -p dist build
 
@@ -199,7 +213,7 @@ jobs:
             rm -rf "$work"
             mkdir -p "$work/web/src" "$work/web/tests"
             CGO_ENABLED=0 GOOS=darwin GOARCH="$arch" go build \
-              -trimpath -ldflags="-s -w" -o "$work/agentmem" ./cmd/agentmem
+              -trimpath -ldflags="${STAMP_LDFLAGS}" -o "$work/agentmem" ./cmd/agentmem
             cp README.md README_cn.md SECURITY.md requirements.md .env.example "$work/"
             cp LICENSE "$work/LICENSE.txt"
             cp -R docs "$work/docs"
@@ -336,6 +350,11 @@ jobs:
           # still built by the packages job, but a multi-arch image needs QEMU
           # or a native arm runner and is intentionally out of scope here.
           platforms: linux/amd64
+          # The footer stamp comes from the same tag/checkout as the image
+          # labels; Dockerfile defaults stay dev/unknown without these args.
+          build-args: |
+            VERSION=${{ steps.meta.outputs.tag }}
+            COMMIT=${{ steps.meta.outputs.commit }}
           push: true
           tags: |
             ariacompute/agentmem-server:${{ steps.meta.outputs.tag }}

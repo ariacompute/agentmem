@@ -940,6 +940,11 @@ h1 {
   font-size: 11px;
 }
 
+.footer-build {
+  font-family: var(--mono);
+  letter-spacing: 0.04em;
+}
+
 .footer-meta {
   margin-inline-start: auto;
   display: flex;

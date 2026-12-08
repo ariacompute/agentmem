@@ -19,6 +19,16 @@ import (
 // EnvPrefix is the prefix of every agentmem configuration variable.
 const EnvPrefix = "AGENTMEM_"
 
+// Version is the release tag stamped into the binary, with its git prefix
+// verbatim ("v1.5.0"). Commit is the seven character git revision. Both are
+// vars so go build -ldflags "-X agentmem/internal/config.Version=..." can
+// overwrite them; the sentinels make an unstamped build obvious in /healthz
+// and in the console footer, which renders "v1.5.0@cd9a8b9".
+var (
+	Version = "dev"
+	Commit  = "unknown"
+)
+
 // ErrUnsupported reports a configured capability that has no implementation.
 var ErrUnsupported = errors.New("config: unsupported capability")
 

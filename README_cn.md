@@ -501,6 +501,7 @@ go run ./cmd/agentmem eval --dataset testdata/eval.jsonl --k 5
 `web/` 是零运行时依赖的原生 ES module 控制台，包含四个视图：**状态**（健康状态 + 最近路由决策）、**API 文档**（全部 28 个 HTTP method + path 组合、请求/响应样例、通用约定与错误码）、**图谱**（索引新鲜度、节点检索、血缘、邻域探索与可回答性）与 **备份**（调度状态、归档表与下载、立即备份、上传、带二次确认的恢复表单与报告）。
 
 - **由二进制托管**：Vite 把 `web/` 直接打包输出到 `internal/webui/dist`，`//go:embed` 把该目录编进 `agentmem`，`serve` 用 `GET /` 返回页面、`/assets/*` 返回带哈希的产物。不再需要反向代理的 document root 或第二个进程，也不依赖运行时 JS。
+- **构建标记**：页脚左下角显示来自 `GET /healthz` 的 `<tag>@<7 位 commit>`；`make build`、发布归档与容器镜像均通过 `-ldflags` 写入，缺少 git 元数据时回退为 `dev@unknown`。
 - **可关闭**：`AGENTMEM_CONSOLE_ENABLED=false` 在配置层关掉控制台，`GET /` 与 `/assets/*` 在通过鉴权后返回 JSON `404`（鉴权开启时未带令牌仍先得到 `401`），28 条 API 路由、权限矩阵、限流与 `GET /healthz` 均不变。服务只需要 API 面时使用它。
 - **文档页可直接试调用**：展开任意端点即出现内联工作区——可编辑查询参数与 JSON 请求体，一键发出真实的同源请求，随后展示状态码、耗时、响应头子集与美化后的响应体。写操作（`POST /v1/knowledge`、`POST /v1/migrate`、`POST /v1/computations`、`PUT /v1/graph/node`、`POST /v1/graph/index`、`POST /v1/graph/edges`）必须先显式确认。
 - **图谱视图**：`?view=graph` 打开图谱视图——索引新鲜度徽标（`fresh` / `stale` / `rebuilding`）、按关键词与节点类型过滤的结果列表、粘性详情面板（来源与血缘、属性、受批准计算摘要、出边/入边表格）、深度与方向有界的邻域探索，以及用原生 `<progress>` 表达覆盖率并并列缺口清单的可回答性面板。表格是查询容器：窄于 560px 时逐格注入列名并堆叠，滚动时表头始终粘住。

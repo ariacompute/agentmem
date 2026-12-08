@@ -285,6 +285,12 @@
 - [x] 文档：`docs/e2e.md`（参数、前置 SQL、模式差异）、中英 README、`requirements.md`、`docs/testing.md`、`AGENTS.md` 与 `Makefile` 注释同步；用例数仍为 241。
 - [x] 验收：WSL2 先用 `GOPROXY=https://goproxy.cn,direct go mod download` 预填本机 module cache（e2e 自身仍 `GOPROXY=off`）；Compose PostgreSQL 上创建 `agentmem_e2e` / `_restore` / `_merge` 并给主库上述 fixture 后，`E2E_PG_DSN='postgres://…@127.0.0.1:5432/agentmem_e2e?sslmode=prefer' make e2e E2E_ARGS='--keep'` 得到 **PASS=241 FAIL=0 SKIP=0 TOTAL=241 / Result: PASS**。默认离线 `make e2e` 回归同样 **241/241** 全绿；Compose 默认 `agentmem` 库未改动。
 
+## Web 页脚构建标记（tag@commit）
+
+- [x] 构建期：`internal/config` 新增可被 `-X` 覆盖的 `Version` / `Commit`；`Makefile`、Linux/Windows/macOS release 构建、`Dockerfile` 与 compose build args 都传入 release tag 与 7 位 commit，无 git 元数据时回退 `dev@unknown`。
+- [x] 运行期：`/healthz` 返回 `version` / `commit`，`status-loader` 截取前 7 位生成 `build`，页脚左下角在无标记时隐藏；API 文档样例与中英 README、`requirements.md` §8 同步。
+- [x] 测试：新增 config 打戳守卫、service/handler 健康字段断言、loader 的正常 / 缺 commit / health 失败分支与 shell 页脚渲染断言；`go test ./...`、`make cover`（29 包 **8973/8973** 语句 100%）、`go vet ./...`、`cd web && bun test`（**162** 条，行与函数 100%）、`bun run build` 与 `make build`（戳出 `v1.5.0@cd9a8b9`）全绿。
+
 ## 验收
 
 ```bash

@@ -211,6 +211,8 @@ scope，见 [mcp.md](./mcp.md)。
 ```json
 {
   "status": "ok",
+  "version": "v1.5.0",
+  "commit": "cd9a8b9",
   "postgres": "fake (offline)",
   "compute_runtimes": "bigquery,dbt,looker,postgres,python",
   "graph": "builtin",
@@ -222,6 +224,8 @@ scope，见 [mcp.md](./mcp.md)。
 | 键 | 取值 |
 |---|---|
 | `status` | `ok`；任一适配器不健康时为 `degraded` |
+| `version` | 构建期注入的 release tag（保留 `v` 前缀）；未打戳为 `dev` |
+| `commit` | 构建期注入的 7 位 revision；未打戳为 `unknown`，页面读取时再截前 7 位 |
 | `postgres` | `configured`（配置了 DSN）或 `fake (offline)` |
 | `compute_runtimes` | 五个受支持 runtime 的固定名单（按名称排序），逗号分隔；未配置 sidecar 的出向 runtime 仍在列，执行时 fail-closed（`Unsupported`） |
 | `graph` | `builtin` / `remote`；未启用为 `disabled`，装配失败为 `unavailable` |

@@ -52,12 +52,15 @@ describe('status snapshot', () => {
     const seen = []
     const fakeFetch = async (url, init) => {
       seen.push([url, init])
-      if (url === '/healthz') return payload({ status: 'ok', postgres: 'configured' })
+      if (url === '/healthz') {
+        return payload({ status: 'ok', postgres: 'configured', version: 'v1.0.0', commit: '1a2b3c4ffff' })
+      }
       return refusal(401)
     }
 
     const snapshot = await loadStatusSnapshot(fakeFetch, '')
     assert.equal(snapshot.health.status, 'ok')
+    assert.equal(snapshot.build, 'v1.0.0@1a2b3c4')
     assert.equal(snapshot.healthError, '')
     assert.deepEqual(snapshot.decisions, [])
     assert.equal(snapshot.decisionsError, t('shell', 'decisionsAuth'))
@@ -76,6 +79,7 @@ describe('status snapshot', () => {
 
     const snapshot = await loadStatusSnapshot(fakeFetch, 'probe-token')
     assert.deepEqual(snapshot.health, {})
+    assert.equal(snapshot.build, '')
     assert.equal(snapshot.healthError, t('shell', 'apiError') + t('shell', 'badStatus'))
     assert.equal(snapshot.decisions[0].concept_id, 'concepts/example')
     assert.equal(snapshot.decisionsError, '')
@@ -86,10 +90,13 @@ describe('status snapshot', () => {
   it('reports a non-auth decisions failure with the generic API error', async () => {
     const { loadStatusSnapshot } = await import('../src/views/status-loader.js')
     const { t } = await import('../src/lib/i18n.js')
-    const fakeFetch = async (url) => (url === '/healthz' ? payload({ status: 'ok' }) : refusal(500))
+    const fakeFetch = async (url) => (
+      url === '/healthz' ? payload({ status: 'ok', version: 'v2.0.0' }) : refusal(500)
+    )
 
     const snapshot = await loadStatusSnapshot(fakeFetch, '')
     assert.equal(snapshot.health.status, 'ok')
+    assert.equal(snapshot.build, 'v2.0.0')
     assert.equal(snapshot.decisionsError, t('shell', 'apiError') + t('shell', 'badStatus'))
     assert.notEqual(snapshot.decisionsError, t('shell', 'decisionsAuth'))
   })

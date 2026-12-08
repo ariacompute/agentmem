@@ -5,10 +5,23 @@ PKG := ./...
 # Coverage profile is a build artifact, not a committed file (see .gitignore).
 COVERPROFILE ?= coverage.out
 
+# Build stamping: /healthz and the console footer report "tag@commit", e.g.
+# v1.5.0@cd9a8b9. VERSION is the nearest git tag verbatim (prefix included);
+# COMMIT is the seven character revision. dev/unknown are the last-resort
+# fallbacks so an unstamped build never claims a release it did not come from.
+VERSION ?= $(shell git describe --tags --abbrev=0 --always 2>/dev/null || echo dev)
+COMMIT ?= $(shell git rev-parse HEAD 2>/dev/null | cut -c1-7)
+ifeq ($(COMMIT),)
+COMMIT := unknown
+endif
+LDFLAGS := -s -w \
+	-X agentmem/internal/config.Version=$(VERSION) \
+	-X agentmem/internal/config.Commit=$(COMMIT)
+
 # The console is compiled in: internal/webui/dist is the Vite output and is
 # committed, so `go build` and `go test ./...` stay offline and bun-free.
 build:
-	go build -o $(BINARY) ./cmd/agentmem
+	go build -ldflags="$(LDFLAGS)" -o $(BINARY) ./cmd/agentmem
 
 test:
 	go test $(PKG) -count=1

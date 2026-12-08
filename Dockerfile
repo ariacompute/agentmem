@@ -24,6 +24,11 @@ FROM golang:1.27.3-alpine AS backend
 # that is reachable on those hosts; override with
 # `--build-arg GOPROXY=https://proxy.golang.org,direct` where direct access works.
 ARG GOPROXY=https://goproxy.cn,direct
+# .git is excluded by .dockerignore, so the footer stamp has to be passed in.
+# Defaults are deliberately visible: dev/unknown means the image was built
+# without release metadata.
+ARG VERSION=dev
+ARG COMMIT=unknown
 ENV GOTOOLCHAIN=local \
     GOPROXY=${GOPROXY}
 WORKDIR /src
@@ -34,7 +39,9 @@ COPY . .
 # Replace the committed embed output with the fresh build, so the image can
 # never ship a stale console.
 COPY --from=frontend /src/internal/webui/dist ./internal/webui/dist
-RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -o /out/agentmem ./cmd/agentmem
+RUN CGO_ENABLED=0 GOOS=linux go build -trimpath \
+    -ldflags="-s -w -X agentmem/internal/config.Version=${VERSION} -X agentmem/internal/config.Commit=${COMMIT}" \
+    -o /out/agentmem ./cmd/agentmem
 
 FROM alpine:3.21
 RUN apk add --no-cache --upgrade ca-certificates tzdata \
