@@ -40,7 +40,9 @@ const ARCHIVE = 'agentmem-backup-20261202T101500123Z.tar.gz'
 
 describe('backup view', () => {
   it('renders the empty state and every unavailable control without a snapshot', () => {
-    const { host, calls } = render({ error: 'boom' })
+    const { host, calls } = render({
+      failure: { code: 'network', status: 0, detail: 'boom', scope: '', hasToken: false },
+    })
 
     const notice = descendants(host).find((node) => node._classes.has('notice'))
     assert.ok(notice && notice.textContent.includes('boom'))

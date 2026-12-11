@@ -6,8 +6,17 @@ import { shellCopy } from '../src/lib/copy/shell-copy.js'
 import { apiCopy } from '../src/lib/copy/api-copy.js'
 import { backupCopy } from '../src/lib/copy/backup-copy.js'
 import { tryCopy } from '../src/lib/copy/try-copy.js'
+import { graphCopy } from '../src/lib/copy/graph-copy.js'
+import { noticeCopy } from '../src/lib/copy/notice-copy.js'
 
-const PROSE = { shell: shellCopy, api: apiCopy, tryit: tryCopy, backup: backupCopy }
+const PROSE = {
+  shell: shellCopy,
+  api: apiCopy,
+  tryit: tryCopy,
+  backup: backupCopy,
+  graph: graphCopy,
+  notice: noticeCopy,
+}
 
 describe('copy fallback', () => {
   it('keeps English complete for every key translated elsewhere', () => {

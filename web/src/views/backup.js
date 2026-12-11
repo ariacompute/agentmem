@@ -15,6 +15,7 @@ import {
   formatStamp,
   isArchiveName,
 } from '../lib/api-backup.js'
+import { buildFailureNotice } from './failure-notice.js'
 
 function localized(key) {
   return t('backup', key)
@@ -288,11 +289,8 @@ function buildReportCard(state) {
 export function renderBackup(host, state, actions) {
   const wrap = el('div', 'backup')
 
-  if (state.error) {
-    const notice = el('div', 'notice')
-    notice.appendChild(el('p', null, state.error))
-    notice.appendChild(button(localized('retryAction'), 'btn compact', actions.onRetry))
-    wrap.appendChild(notice)
+  if (state.failure) {
+    wrap.appendChild(buildFailureNotice(state.failure, actions, 'backup'))
   }
 
   wrap.appendChild(buildStatusCard(state))
@@ -313,7 +311,7 @@ export function initialBackupState() {
     uploadName: '',
     form: { name: '', mode: 'auto', conflict: 'archive', dryRun: false, force: false },
     busy: '',
-    error: '',
+    failure: null,
     loaded: false,
   }
 }

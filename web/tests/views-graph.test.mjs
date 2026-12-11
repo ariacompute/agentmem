@@ -68,7 +68,10 @@ function selectedNode(extra = {}) {
 
 describe('graph view', () => {
   it('shows a retry notice and marks the running action disabled', () => {
-    const { host, calls } = render({ error: 'boom', busy: 'search' })
+    const { host, calls } = render({
+      busy: 'search',
+      failure: { code: 'network', status: 0, detail: 'boom', scope: '', hasToken: false },
+    })
     const notice = descendants(host).find((node) => node._classes.has('notice'))
     assert.ok(notice, 'the error notice is missing')
     assert.ok(notice.textContent.includes('boom'))

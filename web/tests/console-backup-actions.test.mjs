@@ -210,6 +210,40 @@ describe('console backup actions', () => {
     assert.ok(texts().some((text) => text.includes('HTTP 503')))
   })
 
+  it('explains an authentication failure with the audit scope and a token field', async () => {
+    overrides.set('GET /v1/backup', () => json(401, { error: 'authentication required' }))
+    findByAttr(app(), 'aria-label', 'Refresh').click()
+    await flush()
+
+    assert.ok(texts().some((text) => text === 'Access token required'))
+    assert.ok(texts().some((text) => text.includes('audit:read')))
+    assert.ok(texts().some((text) => text.includes('authentication required')))
+    assert.ok(descendants(app()).some((node) => node.tagName === 'INPUT' && node.type === 'password'))
+  })
+
+  it('explains a vanished archive on a 404', async () => {
+    overrides.set('GET /v1/backup', () => json(404, { error: 'archive not found' }))
+    findByAttr(app(), 'aria-label', 'Refresh').click()
+    await flush()
+    assert.ok(texts().some((text) => text === 'Archive not found'))
+  })
+
+  it('reports a network failure for a load and for a download', async () => {
+    overrides.set('GET /v1/backup', () => {
+      throw new Error('offline')
+    })
+    findByAttr(app(), 'aria-label', 'Refresh').click()
+    await flush()
+    assert.ok(texts().some((text) => text === 'Cannot reach the AgentMem API'))
+
+    overrides.set('GET /v1/backup/archive', () => {
+      throw new Error('offline')
+    })
+    click('btn', 'Download')
+    await flush()
+    assert.ok(texts().some((text) => text === 'Cannot reach the AgentMem API'))
+  })
+
   it('returns early when a download has no name', async () => {
     const callsBefore = calls.filter((call) => call === 'GET /v1/backup/archive').length
     overrides.set('GET /v1/backup', () => json(200, { ...SNAPSHOT, archives: [{ name: '' }] }))
@@ -218,5 +252,13 @@ describe('console backup actions', () => {
     click('btn', 'Download')
     await flush()
     assert.equal(calls.filter((call) => call === 'GET /v1/backup/archive').length, callsBefore)
+  })
+
+  it('opens the API docs from the failure notice', async () => {
+    overrides.set('GET /v1/backup', () => json(401, { error: 'authentication required' }))
+    findByAttr(app(), 'aria-label', 'Refresh').click()
+    await flush()
+    findByText(app(), 'btn', 'Open API docs').click()
+    assert.ok(descendants(app()).some((node) => node._classes.has('endpoint-row')))
   })
 })

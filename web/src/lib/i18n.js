@@ -10,6 +10,7 @@ import { apiCopy } from './copy/api-copy.js'
 import { tryCopy } from './copy/try-copy.js'
 import { graphCopy } from './copy/graph-copy.js'
 import { backupCopy } from './copy/backup-copy.js'
+import { noticeCopy } from './copy/notice-copy.js'
 
 export const STORAGE_KEY = 'agentmem.lang'
 
@@ -19,6 +20,7 @@ const COPIES = {
   tryit: tryCopy,
   graph: graphCopy,
   backup: backupCopy,
+  notice: noticeCopy,
 }
 
 /** Shallow merge with English fallback. Exported for copy-fallback tests. */

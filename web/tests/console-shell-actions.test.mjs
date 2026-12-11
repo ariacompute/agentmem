@@ -367,4 +367,22 @@ describe('console shell actions', () => {
     assert.equal(calls.filter((call) => call === 'PUT /v1/graph/node').length, saves + 1)
     assert.ok(texts().some((text) => text.includes('save failed')))
   })
+
+  it('explains an authentication failure with steps, scope and a token field', async () => {
+    overrides.set('GET /v1/graph', () => json(401, { error: 'authentication required' }))
+    click('btn', 'Rebuild index')
+    await flush()
+    await flush()
+
+    assert.ok(texts().some((text) => text === 'Access token required'))
+    assert.ok(texts().some((text) => text === 'Steps'))
+    assert.ok(texts().some((text) => text === 'No token is stored in this tab yet.'))
+    assert.ok(texts().some((text) => text.includes('knowledge:read')))
+    assert.ok(texts().some((text) => text.includes('authentication required')))
+    assert.ok(descendants(app()).some((node) => node.tagName === 'INPUT' && node.type === 'password'))
+    assert.ok(descendants(app()).some((node) => node._classes.has('failure')))
+
+    findByText(app(), 'btn', 'Open API docs').click()
+    assert.ok(descendants(app()).some((node) => node._classes.has('endpoint-row')))
+  })
 })

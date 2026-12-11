@@ -4,6 +4,7 @@
 import { button, el, kvRow, section } from '../lib/dom.js'
 import { t } from '../lib/i18n.js'
 import { DEPTHS, DIRECTIONS, coveragePercent, freshness, gapText } from '../lib/api-graph.js'
+import { buildFailureNotice } from './failure-notice.js'
 
 function localized(key) {
   return t('graph', key)
@@ -136,11 +137,8 @@ function progressBar(percent, label) {
 export function renderGraph(host, state, actions) {
   const wrap = el('div', 'graph')
 
-  if (state.error) {
-    const notice = el('div', 'notice')
-    notice.appendChild(el('p', null, state.error))
-    notice.appendChild(button(localized('retryAction'), 'btn compact', actions.onRetry))
-    wrap.appendChild(notice)
+  if (state.failure) {
+    wrap.appendChild(buildFailureNotice(state.failure, actions, 'graph'))
   }
 
   // 1. Query and index status.
@@ -450,7 +448,7 @@ export function initialGraphState() {
     depth: 1,
     direction: 'both',
     busy: '',
-    error: '',
+    failure: null,
     loaded: false,
   }
 }

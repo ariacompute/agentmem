@@ -419,6 +419,70 @@ h1 {
   color: var(--text-2);
 }
 
+/* Failure guidance: cause, ordered steps, machine detail and recovery actions.
+ * A plain box on purpose; a side accent bar is a recognised slop pattern. */
+.failure {
+  display: grid;
+  gap: 8px;
+  margin-block-end: 16px;
+}
+
+.failure-title,
+.failure-steps-title {
+  margin: 0;
+  color: var(--text-1);
+}
+
+.failure-title {
+  font-size: 14px;
+}
+
+.failure-steps-title {
+  font-size: 12px;
+}
+
+.failure-body,
+.failure-token-state,
+.failure-scope {
+  margin: 0;
+  line-height: 1.5;
+}
+
+.failure-scope code {
+  padding: 1px 6px;
+  border: 1px solid var(--stroke-2);
+  border-radius: var(--radius-sm);
+  color: var(--text-1);
+}
+
+.failure-steps {
+  margin: 0;
+  padding-inline-start: 20px;
+  display: grid;
+  gap: 4px;
+  line-height: 1.5;
+}
+
+.failure-detail {
+  margin: 0;
+  color: var(--text-3);
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+
+.failure-token,
+.failure-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.failure-token .input {
+  flex: 1 1 220px;
+  min-inline-size: 0;
+}
+
 .card-actions {
   margin-block-start: 12px;
   display: flex;

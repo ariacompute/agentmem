@@ -6,6 +6,7 @@ import { getLang, initLang, mirrorHtml, onLangChange, setLang, t } from './lib/i
 import { getTheme, initTheme, onThemeChange, toggleTheme } from './lib/theme.js'
 import { button, chip, el } from './lib/dom.js'
 import { readToken } from './lib/api-try.js'
+import { describeFailure, networkFailure } from './lib/api-errors.js'
 import {
   answerRequest,
   nodeRequest,
@@ -240,7 +241,13 @@ async function loadStatus() {
 
 /** One authenticated JSON call against a graph endpoint. */
 async function callGraph(request) {
-  const response = await fetch(request.url, request.init)
+  let response
+  try {
+    response = await fetch(request.url, request.init)
+  } catch (cause) {
+    // A transport failure has no status; the sentinel lets the notice explain it.
+    throw networkFailure(cause)
+  }
   let data = null
   try {
     data = await response.json()
@@ -250,13 +257,15 @@ async function callGraph(request) {
   }
   if (!response.ok) {
     const detail = data && typeof data.error === 'string' ? data.error : `HTTP ${response.status}`
-    throw new Error(detail)
+    const failure = new Error(detail)
+    failure.status = response.status
+    throw failure
   }
   return data
 }
 
-function graphFail(err) {
-  graphState.error = t('shell', 'apiError') + (err && err.message ? err.message : '')
+function graphFail(err, scope) {
+  graphState.failure = describeFailure(err, { scope, token: readToken() })
 }
 
 /** Loads the index size, the declared types and the first result page. */
@@ -286,9 +295,9 @@ async function loadGraph() {
       searchRequest({ query: graphState.query, nodeType: graphState.nodeType }, token),
     )
     graphState.hits = Array.isArray(hits) ? hits : []
-    graphState.error = ''
+    graphState.failure = null
   } catch (err) {
-    graphFail(err)
+    graphFail(err, 'knowledge:read')
   }
   graphState.busy = ''
   graphState.loaded = true
@@ -303,10 +312,10 @@ async function searchGraph() {
       searchRequest({ query: graphState.query, nodeType: graphState.nodeType }, readToken()),
     )
     graphState.hits = Array.isArray(hits) ? hits : []
-    graphState.error = ''
+    graphState.failure = null
   } catch (err) {
     graphState.hits = []
-    graphFail(err)
+    graphFail(err, 'knowledge:read')
   }
   graphState.busy = ''
   if (view === 'graph') render()
@@ -319,10 +328,10 @@ async function selectGraphNode(id) {
   try {
     graphState.selected = await callGraph(nodeRequest(id, readToken()))
     graphState.subgraph = null
-    graphState.error = ''
+    graphState.failure = null
   } catch (err) {
     graphState.selected = null
-    graphFail(err)
+    graphFail(err, 'knowledge:read')
   }
   graphState.busy = ''
   if (view === 'graph') render()
@@ -344,10 +353,10 @@ async function expandGraph() {
         readToken(),
       ),
     )
-    graphState.error = ''
+    graphState.failure = null
   } catch (err) {
     graphState.subgraph = null
-    graphFail(err)
+    graphFail(err, 'knowledge:read')
   }
   graphState.busy = ''
   if (view === 'graph') render()
@@ -364,10 +373,10 @@ async function checkAnswerability() {
   if (view === 'graph') render()
   try {
     graphState.coverage = await callGraph(answerRequest(question, readToken()))
-    graphState.error = ''
+    graphState.failure = null
   } catch (err) {
     graphState.coverage = null
-    graphFail(err)
+    graphFail(err, 'knowledge:read')
   }
   graphState.busy = ''
   if (view === 'graph') render()
@@ -378,9 +387,9 @@ async function reindexGraph() {
   if (view === 'graph') render()
   try {
     await callGraph(reindexRequest(readToken()))
-    graphState.error = ''
+    graphState.failure = null
   } catch (err) {
-    graphFail(err)
+    graphFail(err, 'migrate:run')
   }
   graphState.busy = ''
   await loadGraph()
@@ -392,14 +401,14 @@ async function saveGraphNode() {
   if (view === 'graph') render()
   try {
     graphState.saved = await callGraph(putNodeRequest(graphState.draft, readToken()))
-    graphState.error = ''
+    graphState.failure = null
     graphState.busy = ''
     await searchGraph()
     await selectGraphNode(graphState.saved.concept_id)
     return
   } catch (err) {
     graphState.saved = null
-    graphFail(err)
+    graphFail(err, 'graph:write')
   }
   graphState.busy = ''
   if (view === 'graph') render()
@@ -446,11 +455,20 @@ const graphActions = {
     graphState.draft[field] = value
   },
   onSave: saveGraphNode,
+  onOpenDocs: () => {
+    view = 'docs'
+    render()
+  },
 }
 
 /** One authenticated JSON call against a backup endpoint. */
 async function callBackup(request) {
-  const response = await fetch(request.url, request.init)
+  let response
+  try {
+    response = await fetch(request.url, request.init)
+  } catch (cause) {
+    throw networkFailure(cause)
+  }
   let data = null
   try {
     data = await response.json()
@@ -459,13 +477,15 @@ async function callBackup(request) {
   }
   if (!response.ok) {
     const detail = data && typeof data.error === 'string' ? data.error : `HTTP ${response.status}`
-    throw new Error(detail)
+    const failure = new Error(detail)
+    failure.status = response.status
+    throw failure
   }
   return data
 }
 
-function backupFail(err) {
-  backupState.error = t('shell', 'apiError') + (err && err.message ? err.message : '')
+function backupFail(err, scope) {
+  backupState.failure = describeFailure(err, { scope, token: readToken() })
 }
 
 /** Reads the scheduler snapshot and the archive list in one request. */
@@ -479,9 +499,9 @@ async function loadBackups() {
     }
     backupState.status = data.status && typeof data.status === 'object' ? data.status : {}
     backupState.archives = Array.isArray(data.archives) ? data.archives : []
-    backupState.error = ''
+    backupState.failure = null
   } catch (err) {
-    backupFail(err)
+    backupFail(err, 'audit:read')
   }
   backupState.busy = ''
   backupState.loaded = true
@@ -493,9 +513,9 @@ async function createBackup() {
   if (view === 'backup') render()
   try {
     await callBackup(createRequest(readToken()))
-    backupState.error = ''
+    backupState.failure = null
   } catch (err) {
-    backupFail(err)
+    backupFail(err, 'migrate:run')
   }
   backupState.busy = ''
   await loadBackups()
@@ -510,9 +530,9 @@ async function uploadArchive() {
     await callBackup(uploadRequest(uploadName, uploadFile, readToken()))
     backupState.uploadFile = null
     backupState.uploadName = ''
-    backupState.error = ''
+    backupState.failure = null
   } catch (err) {
-    backupFail(err)
+    backupFail(err, 'migrate:run')
   }
   backupState.busy = ''
   await loadBackups()
@@ -524,7 +544,12 @@ async function downloadArchive(name) {
   if (view === 'backup') render()
   try {
     const request = downloadRequest(name, readToken())
-    const response = await fetch(request.url, request.init)
+    let response
+    try {
+      response = await fetch(request.url, request.init)
+    } catch (cause) {
+      throw networkFailure(cause)
+    }
     if (!response.ok) {
       let detail = `HTTP ${response.status}`
       try {
@@ -533,13 +558,15 @@ async function downloadArchive(name) {
       } catch (error) {
         // A binary error page still answers with the status code.
       }
-      throw new Error(detail)
+      const failure = new Error(detail)
+      failure.status = response.status
+      throw failure
     }
     const blob = await response.blob()
     if (!saveBlob(blob, name)) throw new Error(t('shell', 'badStatus'))
-    backupState.error = ''
+    backupState.failure = null
   } catch (err) {
-    backupFail(err)
+    backupFail(err, 'audit:read')
   }
   backupState.busy = ''
   if (view === 'backup') render()
@@ -551,10 +578,10 @@ async function restoreBackup(name) {
   if (view === 'backup') render()
   try {
     backupState.report = await callBackup(restoreRequest({ ...backupState.form, name }, readToken()))
-    backupState.error = ''
+    backupState.failure = null
   } catch (err) {
     backupState.report = null
-    backupFail(err)
+    backupFail(err, 'migrate:run')
   }
   backupState.busy = ''
   if (view === 'backup') render()
@@ -576,6 +603,10 @@ const backupActions = {
     backupState.form[field] = value
   },
   onRestore: restoreBackup,
+  onOpenDocs: () => {
+    view = 'docs'
+    render()
+  },
 }
 
 initTheme()
