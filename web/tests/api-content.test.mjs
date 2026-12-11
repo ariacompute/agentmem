@@ -196,6 +196,17 @@ describe('api-content endpoints', () => {
     assert.ok(backupLines.some((line) => line.includes('4 GiB')))
   })
 
+  it('documents an unreadable manifest in the backup status sample', () => {
+    const status = JSON.parse(
+      endpoints.find((entry) => entry.method === 'GET' && entry.path === '/v1/backup').response,
+    )
+    const unreadable = status.archives.find((record) => record.manifest_unreadable === true)
+    assert.ok(unreadable, 'the sample must show manifest_unreadable')
+    assert.deepEqual(unreadable.counts, { concepts: 0, acl: 0, fingerprints: 0, cursors: 0, bodies: 0 })
+    assert.equal('git_head' in unreadable, false, 'an unreadable manifest has no git_head')
+    assert.ok(backupLines.some((line) => line.includes('manifest_unreadable')))
+  })
+
   it('keeps the samples true to what the server actually answers', () => {
     const health = JSON.parse(endpoints.find((entry) => entry.path === '/healthz').response)
     // Mirrors internal/config: the footer reads the same build stamp.

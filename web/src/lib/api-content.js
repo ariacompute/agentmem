@@ -79,6 +79,8 @@ export const backupLines = [
   'archive: manifest.json + metadata.json + bundle.tar (OKF+Git including .git) · name agentmem-backup-YYYYMMDDTHHMMSSmmmZ.tar.gz',
   'metadata snapshot: concepts_meta · acl · engine_fingerprints · migration_cursors (no audit streams, no projections)',
   'upload: application/gzip, 4 GiB ceiling, verified before publish · download, upload and restore are not cut by the 30s write deadline',
+  'publish: hard link, never an overwrite (an occupied name answers 409) · rename only where hard links are unsupported',
+  'GET /v1/backup: manifests cached by path, size and mtime · manifest_unreadable true means counts are unknown, not zero',
   'merge: archive wins by default (skip/fail optional) · exact needs an empty target or force · a report lists at most 100 actions',
   'archives are not encrypted: directory 0700, file 0600 · responses never include a filesystem path',
 ]
@@ -569,6 +571,13 @@ data: {"jsonrpc": "2.0", "id": 1, "result": {}}`,
       "size_bytes": 1234567,
       "git_head": "0abcdef",
       "counts": { "concepts": 12, "acl": 12, "fingerprints": 2, "cursors": 1, "bodies": 12 }
+    },
+    {
+      "name": "agentmem-backup-20261201T090000000Z.tar.gz",
+      "created_at": "2026-12-01T09:00:00.000Z",
+      "size_bytes": 4096,
+      "counts": { "concepts": 0, "acl": 0, "fingerprints": 0, "cursors": 0, "bodies": 0 },
+      "manifest_unreadable": true
     }
   ]
 }`,
@@ -733,7 +742,7 @@ export const statusGroups = [
   { status: '415', descKey: 'status415', codes: 'unsupported media type' },
   { status: '422', descKey: 'status422', codes: 'unsupported / attestation / ontology' },
   { status: '429', descKey: 'status429', codes: 'client rate limit' },
-  { status: '500', descKey: 'status500', codes: 'store / router' },
+  { status: '500', descKey: 'status500', codes: 'store / router / name exhausted' },
   { status: '502', descKey: 'status502', codes: 'executor' },
 ]
 
