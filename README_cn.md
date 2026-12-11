@@ -27,6 +27,7 @@
 
 - [✨ 功能](#-功能)
 - [🗺 架构](#-架构)
+- [📸 快照](#-快照)
 - [💾 存储职责](#-存储职责)
 - [🚀 快速开始](#-快速开始)
 - [🧰 命令行](#-命令行)
@@ -97,6 +98,32 @@ agentmem 只回答 Agent 的一个问题：*这份知识的哪一份副本才算
 </p>
 
 完整说明见 [docs/architecture.md](./docs/architecture.md)。
+
+<div align="right">
+
+[![][back-to-top]](#readme-top)
+
+</div>
+
+## 📸 快照
+
+服务状态屏 —— 实时展示健康检查结果与最近路由决策：
+
+![agentmem 控制台 —— 服务状态](screenshots/zh/01_状态.png)
+
+<details>
+<summary><kbd>全部 4 个界面 · English / 简体中文</kbd></summary>
+
+| # | 屏幕 | English | 简体中文 |
+| --- | --- | --- | --- |
+| 01 | 状态 | [PNG](screenshots/en/01_Status.png) | [PNG](screenshots/zh/01_状态.png) |
+| 02 | API 文档 | [PNG](screenshots/en/02_API_docs.png) | [PNG](screenshots/zh/02_API_文档.png) |
+| 03 | 知识图谱 | [PNG](screenshots/en/03_Knowledge_graph.png) | [PNG](screenshots/zh/03_知识图谱.png) |
+| 04 | 备份 | [PNG](screenshots/en/04_Backup.png) | [PNG](screenshots/zh/04_备份.png) |
+
+</details>
+
+截图来自运行中的实例，视口宽度 1440 px；状态与 API 文档为视口截图，图谱与备份为全页截图。标签页中未保存 Bearer 令牌时，图谱与备份会显示需要访问令牌的提示。
 
 <div align="right">
 

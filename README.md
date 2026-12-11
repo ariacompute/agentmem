@@ -27,6 +27,7 @@ and **Attested Computations** turn sanctioned SQL kept in Git into verified, aud
 
 - [✨ Features](#-features)
 - [🗺 Architecture](#-architecture)
+- [📸 Screenshots](#-screenshots)
 - [💾 Storage split](#-storage-split)
 - [🚀 Quick start](#-quick-start)
 - [🧰 Command line](#-command-line)
@@ -97,6 +98,32 @@ The design draws on [HKUDS/DeepTutor][deeptutor-link] (pluggable retrievers, ver
 </p>
 
 For the full narrative, see [docs/architecture.md](./docs/architecture.md).
+
+<div align="right">
+
+[![][back-to-top]](#readme-top)
+
+</div>
+
+## 📸 Screenshots
+
+The Service status screen — a live view of health checks and recent routing decisions:
+
+![agentmem console — Service status](screenshots/en/01_Status.png)
+
+<details>
+<summary><kbd>All 4 screens · English / 简体中文</kbd></summary>
+
+| # | Screen | English | 简体中文 |
+| --- | --- | --- | --- |
+| 01 | Status | [PNG](screenshots/en/01_Status.png) | [PNG](screenshots/zh/01_状态.png) |
+| 02 | API docs | [PNG](screenshots/en/02_API_docs.png) | [PNG](screenshots/zh/02_API_文档.png) |
+| 03 | Knowledge graph | [PNG](screenshots/en/03_Knowledge_graph.png) | [PNG](screenshots/zh/03_知识图谱.png) |
+| 04 | Backup | [PNG](screenshots/en/04_Backup.png) | [PNG](screenshots/zh/04_备份.png) |
+
+</details>
+
+The captures are taken from a running instance at a 1440 px viewport. Status and API docs are viewport shots; graph and backup are full-page shots. The graph/backup screens show the token-required notice when no bearer token is stored in the tab.
 
 <div align="right">
 
