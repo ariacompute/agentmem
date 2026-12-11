@@ -74,7 +74,7 @@ The design draws on [HKUDS/DeepTutor][deeptutor-link] (pluggable retrievers, ver
 - ✅ **User-perspective acceptance** — `make e2e` drives the real binary and HTTP API offline: 16 CLI commands, 28 routes, graph reads and writes, the typed ontology, backups and restores, MCP over HTTP and stdio (including JSON-RPC error codes and session bounds), the remote read-only engine, auth and the graph scope matrix, config fail-closed rules and the web console.
 - 🧩 **Explicit engine registry** — Plugins are declared in `plugin.yaml` with a machine-checked `sdk_boundary`. Go `.so` plugins are deliberately avoided.
 - 🕸️ **The graph is declared, not inferred** — A concept is both a document and a node; typed relations and the ontology live in frontmatter, PostgreSQL keeps only a discardable adjacency index, and unknown types or dangling targets warn instead of rejecting. Reads fuse text and neighbourhood rankers with RRF and report coverage gaps rather than answering from thin evidence.
-- 💾 **Portable, verifiable backups** — One `.tar.gz` holds the OKF+Git bundle (including history) and the four metadata tables that cannot be rebuilt; every member is checked against its manifest size and SHA-256. Restore into an empty target keeps Git history (`exact`) or merges by `content_hash` with archive-wins (`merge`). CLI, HTTP and the console share one use case, and `serve` can run scheduled backups with retention.
+- 💾 **Portable, verifiable backups** — One `.tar.gz` holds the OKF+Git bundle (including history) and the four metadata tables that cannot be rebuilt; every member is checked against its manifest `size` and SHA-256. Restore into an empty target keeps Git history (`exact`) or merges by `content_hash` with archive-wins (`merge`). CLI, HTTP and the console share one use case, and `serve` can run scheduled backups with retention.
 - 🪶 **Zero-dependency console** — `web/` is plain ES modules, monochrome, 13 locales, no runtime framework and no CDN asset.
 
 <div align="right">
@@ -721,12 +721,7 @@ By default everything runs offline (`GOPROXY=off`, file-fake store, no Postgres/
 
 `go test ./...` passes without Postgres, network or credentials. Set `AGENTMEM_TEST_PG_DSN` to enable the optional real-PostgreSQL integration test.
 
-`make cover` is a hard gate: every package must be exercised by tests inside that
-package, so a package covered only from another package's tests still fails. The
-PostgreSQL store is covered offline through `sqlmock`, while the daily
-`postgres-integration` job keeps proving the real SQL semantics. See
-[docs/testing.md](./docs/testing.md) for the measurement rules, the exclusion
-policy (currently empty) and the seam inventory.
+`make cover` is a hard gate: every package must be exercised by tests inside that package, so a package covered only from another package's tests still fails. The PostgreSQL store is covered offline through `sqlmock`, while the daily `postgres-integration` job keeps proving the real SQL semantics. See [docs/testing.md](./docs/testing.md) for the measurement rules, the exclusion policy (currently empty) and the seam inventory.
 
 <div align="right">
 

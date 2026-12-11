@@ -281,11 +281,11 @@ go run ./cmd/agentmem validate --env .env
 2. 至少设置以下项以启动可用栈：
 
    ```dotenv
-   POSTGRES_PASSWORD=<强密码>
+   POSTGRES_PASSWORD=<strong password>
    AGENTMEM_MODE=production
    AGENTMEM_PG_DSN=postgres://agentmem:<POSTGRES_PASSWORD>@postgres:5432/agentmem?sslmode=require
    AGENTMEM_AUTH_ENABLED=true
-   AGENTMEM_AUTH_TOKENS='[{"token_sha256":"<64 位十六进制>","subject":"console","scopes":["knowledge:read","knowledge:write","audit:read"]}]'
+   AGENTMEM_AUTH_TOKENS='[{"token_sha256":"<64 hex>","subject":"console","scopes":["knowledge:read","knowledge:write","audit:read"]}]'
    ```
 
    `audit:read` 是 `GET /v1/decisions` 所需权限；缺少它时，控制台的“最近路由决策”卡片会提示需要 Bearer 令牌。`.env` 只保存令牌的 SHA-256 摘要；随后在 API 文档工作台中粘贴对应的明文令牌，状态页才能完成鉴权。
@@ -303,7 +303,7 @@ go run ./cmd/agentmem validate --env .env
    ```bash
    docker compose ps
    curl -i http://127.0.0.1:8080/healthz
-   curl -i -H "Authorization: Bearer <明文令牌>" 'http://127.0.0.1:8080/v1/decisions?limit=20'
+   curl -i -H "Authorization: Bearer <raw token>" 'http://127.0.0.1:8080/v1/decisions?limit=20'
    go run ./cmd/agentmem validate --env .env
    ```
 
@@ -320,7 +320,7 @@ go run ./cmd/agentmem validate --env .env
 ```dotenv
 POSTGRES_DB=agentmem
 POSTGRES_USER=agentmem
-POSTGRES_PASSWORD=<强随机密码>
+POSTGRES_PASSWORD=<strong random password>
 AGENTMEM_ADDR=127.0.0.1:8080
 AGENTMEM_MODE=production
 AGENTMEM_CONSOLE_ENABLED=true
@@ -332,12 +332,12 @@ AGENTMEM_BACKUP_INTERVAL_MS=21600000
 AGENTMEM_BACKUP_DIR=./data/backups
 AGENTMEM_BACKUP_KEEP=7
 AGENTMEM_AUTH_ENABLED=true
-AGENTMEM_AUTH_TOKENS='[{"token_sha256":"<64 位十六进制摘要>","subject":"console","scopes":["knowledge:read","knowledge:write","migrate:run","audit:read","compute:run","graph:write"]}]'
+AGENTMEM_AUTH_TOKENS='[{"token_sha256":"<64 hex sha256>","subject":"console","scopes":["knowledge:read","knowledge:write","migrate:run","audit:read","compute:run","graph:write"]}]'
 AGENTMEM_ALLOWED_ORIGINS=
 AGENTMEM_EGRESS_ALLOWED_HOSTS=
 ```
 
-`AGENTMEM_MODE=production` 在启动时失败关闭：`AGENTMEM_AUTH_ENABLED=true` 与至少一枚令牌为必填项，主 DSN 和向量 DSN 都不得包含 `sslmode=disable`；只要配置了非空出向 HTTP 端点（System One、非 `cli` 适配器或 `http` 计算 sidecar），就必须填写 `AGENTMEM_EGRESS_ALLOWED_HOSTS`。`.env` 只保存令牌的 SHA-256 摘要，用 `printf %s '<明文令牌>' | sha256sum` 生成，明文令牌只留在客户端。上面的 scopes 是控制台/MCP 的完整集合，可按实际暴露的路由缩减；`audit:read` 是 `GET /v1/decisions` 所需权限，图写入、受批准计算和迁移还分别需要 `graph:write`、`compute:run` 与 `migrate:run`。
+`AGENTMEM_MODE=production` 在启动时失败关闭：`AGENTMEM_AUTH_ENABLED=true` 与至少一枚令牌为必填项，主 DSN 和向量 DSN 都不得包含 `sslmode=disable`；只要配置了非空出向 HTTP 端点（System One、非 `cli` 适配器或 `http` 计算 sidecar），就必须填写 `AGENTMEM_EGRESS_ALLOWED_HOSTS`。`.env` 只保存令牌的 SHA-256 摘要，用 `printf %s '<raw token>' | sha256sum` 生成，明文令牌只留在客户端。上面的 scopes 是控制台/MCP 的完整集合，可按实际暴露的路由缩减；`audit:read` 是 `GET /v1/decisions` 所需权限，图写入、受批准计算和迁移还分别需要 `graph:write`、`compute:run` 与 `migrate:run`。
 
 `AGENTMEM_PG_DSN` 使用 `sslmode=prefer`：先尝试 TLS，服务端不支持时回落到明文。这与仓库使用的 `pgvector/pgvector:pg16` 镜像一致，该镜像默认不启用 PostgreSQL TLS。生产校验仍会拒绝 `sslmode=disable`；若必须强制加密，请先为服务端配置证书，并把 DSN 改为 `sslmode=require`（配合可信 CA 时可用 `verify-full`）。`AGENTMEM_BACKUP_DIR` 必须位于 `AGENTMEM_GIT_ROOT` 之外；归档未加密，请用文件系统权限保护。
 
@@ -360,7 +360,7 @@ Compose 仍只把 PostgreSQL 发布到 `127.0.0.1:5432`、服务发布到 `127.0
 
 ```bash
 curl -fsS http://127.0.0.1:8080/healthz
-curl -fsS -H "Authorization: Bearer <明文令牌>" 'http://127.0.0.1:8080/v1/decisions?limit=20'
+curl -fsS -H "Authorization: Bearer <raw token>" 'http://127.0.0.1:8080/v1/decisions?limit=20'
 docker compose ps
 go run ./cmd/agentmem validate --env .env
 ```
@@ -421,7 +421,7 @@ printf %s 'your-token' | sha256sum
 
 ```dotenv
 AGENTMEM_AUTH_ENABLED=true
-AGENTMEM_AUTH_TOKENS='[{"token_sha256":"<64 位十六进制>","subject":"console","scopes":["knowledge:read","knowledge:write"]}]'
+AGENTMEM_AUTH_TOKENS='[{"token_sha256":"<64 hex>","subject":"console","scopes":["knowledge:read","knowledge:write"]}]'
 ```
 
 | 路由 | 权限 |
@@ -528,7 +528,7 @@ go run ./cmd/agentmem eval --dataset testdata/eval.jsonl --k 5
 `web/` 是零运行时依赖的原生 ES module 控制台，包含四个视图：**状态**（健康状态 + 最近路由决策）、**API 文档**（全部 28 个 HTTP method + path 组合、请求/响应样例、通用约定与错误码）、**图谱**（索引新鲜度、节点检索、血缘、邻域探索与可回答性）与 **备份**（调度状态、归档表与下载、立即备份、上传、带二次确认的恢复表单与报告）。
 
 - **由二进制托管**：Vite 把 `web/` 直接打包输出到 `internal/webui/dist`，`//go:embed` 把该目录编进 `agentmem`，`serve` 用 `GET /` 返回页面、`/assets/*` 返回带哈希的产物。不再需要反向代理的 document root 或第二个进程，也不依赖运行时 JS。
-- **构建标记**：页脚在标语左侧显示来自 `GET /healthz` 的 `<tag>@<7 位 commit>`；发布归档与容器镜像写入精确发布 tag，`make build` 只在 HEAD 正好是 tag 时写入，否则构建为 `dev`。`dev`/`unknown` 是哨兵值，未打戳构建不渲染该行。
+- **构建标记**：页脚在标语左侧显示来自 `GET /healthz` 的 `<tag>@<7-char commit>`；发布归档与容器镜像写入精确发布 tag，`make build` 只在 HEAD 正好是 tag 时写入，否则构建为 `dev`。`dev`/`unknown` 是哨兵值，未打戳构建不渲染该行。
 - **可关闭**：`AGENTMEM_CONSOLE_ENABLED=false` 在配置层关掉控制台，`GET /` 与 `/assets/*` 在通过鉴权后返回 JSON `404`（鉴权开启时未带令牌仍先得到 `401`），28 条 API 路由、权限矩阵、限流与 `GET /healthz` 均不变。服务只需要 API 面时使用它。
 - **文档页可直接试调用**：展开任意端点即出现内联工作区——可编辑查询参数与 JSON 请求体，一键发出真实的同源请求，随后展示状态码、耗时、响应头子集与美化后的响应体。写操作（`POST /v1/knowledge`、`POST /v1/migrate`、`POST /v1/computations`、`PUT /v1/graph/node`、`POST /v1/graph/index`、`POST /v1/graph/edges`）必须先显式确认。
 - **图谱视图**：`?view=graph` 打开图谱视图——索引新鲜度徽标（`fresh` / `stale` / `rebuilding`）、按关键词与节点类型过滤的结果列表、粘性详情面板（来源与血缘、属性、受批准计算摘要、出边/入边表格）、深度与方向有界的邻域探索，以及用原生 `<progress>` 表达覆盖率并并列缺口清单的可回答性面板。表格是查询容器：窄于 560px 时逐格注入列名并堆叠，滚动时表头始终粘住。
@@ -611,7 +611,7 @@ printf '%s\n' \
     go run ./cmd/agentmem mcp --env .env.example
 ```
 
-`AGENTMEM_MCP_TOKEN` 只从进程环境变量读取（绝不会写入 `.env`）；`--token-env NAME` 可改读其他变量名，`--token <值>` 则直接传入。鉴权开启却缺令牌会直接拒绝启动（退出码 `1`），且 `stdout` 不输出任何内容。若你的 `.env` 已经登记了摘要，只需设置 `AGENTMEM_MCP_TOKEN`，无需再注入 `AGENTMEM_AUTH_*` 变量。
+`AGENTMEM_MCP_TOKEN` 只从进程环境变量读取（绝不会写入 `.env`）；`--token-env NAME` 可改读其他变量名，`--token <value>` 则直接传入。鉴权开启却缺令牌会直接拒绝启动（`exit 1`），且 `stdout` 不输出任何内容。若你的 `.env` 已经登记了摘要，只需设置 `AGENTMEM_MCP_TOKEN`，无需再注入 `AGENTMEM_AUTH_*` 变量。
 
 若只想免令牌做本地测试，保持鉴权关闭并声明主体即可：
 
@@ -721,7 +721,7 @@ E2E_PG_DSN='postgres://user:pass@127.0.0.1:5432/agentmem_e2e?sslmode=prefer' mak
 
 `go test ./...` 无需 Postgres、网络或凭据即可通过。设置 `AGENTMEM_TEST_PG_DSN` 可启用可选的真实 PostgreSQL 集成测试。
 
-`make cover` 是硬门禁：每个包都必须由**本包内**的测试覆盖，只靠其他包的测试顺带跑到仍然算失败。PostgreSQL 存储层用 `sqlmock` 离线覆盖，真实 SQL 语义仍由每日 `postgres-integration` 作业验证。测量口径、排除策略（当前为空）与接缝清单一见 [docs/testing.md](./docs/testing.md)。
+`make cover` 是硬门禁：每个包都必须由**本包内**的测试覆盖，只靠其他包的测试顺带跑到仍然算失败。PostgreSQL 存储层用 `sqlmock` 离线覆盖，真实 SQL 语义仍由每日 `postgres-integration` 作业验证。测量口径、排除策略（当前为空）与接缝清单，见 [docs/testing.md](./docs/testing.md)。
 
 <div align="right">
 
