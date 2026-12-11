@@ -101,6 +101,34 @@ describe('status snapshot', () => {
     assert.notEqual(snapshot.decisionsError, t('shell', 'decisionsAuth'))
   })
 
+  it('hides the footer label for an unstamped build', async () => {
+    const { loadStatusSnapshot } = await import('../src/views/status-loader.js')
+    const fakeFetch = async (url) => (
+      url === '/healthz' ? payload({ status: 'ok', version: 'dev', commit: 'unknown' }) : payload([])
+    )
+
+    const snapshot = await loadStatusSnapshot(fakeFetch, '')
+    assert.equal(snapshot.build, '')
+  })
+
+  it('falls back to the bare tag when the commit is a sentinel', async () => {
+    const { loadStatusSnapshot } = await import('../src/views/status-loader.js')
+    const fakeFetch = async (url) => (
+      url === '/healthz' ? payload({ status: 'ok', version: 'v1.5.1', commit: 'unknown' }) : payload([])
+    )
+
+    assert.equal((await loadStatusSnapshot(fakeFetch, '')).build, 'v1.5.1')
+  })
+
+  it('never renders a sentinel version, even with a real commit', async () => {
+    const { loadStatusSnapshot } = await import('../src/views/status-loader.js')
+    const fakeFetch = async (url) => (
+      url === '/healthz' ? payload({ status: 'ok', version: 'dev', commit: '1a2b3c4' }) : payload([])
+    )
+
+    assert.equal((await loadStatusSnapshot(fakeFetch, '')).build, '')
+  })
+
   it('renders the token hint beside the decisions, never across the health card', async () => {
     const { renderStatus } = await import('../src/views/status.js')
     const { t } = await import('../src/lib/i18n.js')

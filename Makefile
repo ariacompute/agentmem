@@ -5,11 +5,12 @@ PKG := ./...
 # Coverage profile is a build artifact, not a committed file (see .gitignore).
 COVERPROFILE ?= coverage.out
 
-# Build stamping: /healthz and the console footer report "tag@commit", e.g.
-# v1.5.0@cd9a8b9. VERSION is the nearest git tag verbatim (prefix included);
-# COMMIT is the seven character revision. dev/unknown are the last-resort
-# fallbacks so an unstamped build never claims a release it did not come from.
-VERSION ?= $(shell git describe --tags --abbrev=0 --always 2>/dev/null || echo dev)
+# Build stamping: release builds report "tag@commit", e.g. v1.5.0@cd9a8b9.
+# VERSION is the exact tag on HEAD only: a commit that is not a release tag
+# builds as dev, so a local build never claims a release it did not come from.
+# COMMIT is the seven character revision; dev/unknown are the last-resort
+# fallbacks so an unstamped build never claims a release either.
+VERSION ?= $(shell git describe --tags --exact-match 2>/dev/null || echo dev)
 COMMIT ?= $(shell git rev-parse HEAD 2>/dev/null | cut -c1-7)
 ifeq ($(COMMIT),)
 COMMIT := unknown

@@ -105,7 +105,9 @@ function buildArchivesCard(state, actions) {
       el('span', 'mono', record.name),
       el('span', 'mono dim', formatStamp(record.created_at)),
       el('span', 'mono', formatBytes(record.size_bytes)),
-      el('span', 'mono', String(bodyCount(record))),
+      record.manifest_unreadable
+        ? badge(localized('bodiesUnreadable'), 'warn')
+        : el('span', 'mono', String(bodyCount(record))),
       (() => {
         const btn = button(
           downloading ? localized('downloadingAction') : localized('downloadAction'),

@@ -327,6 +327,7 @@ func TestBackupFailureMapping(t *testing.T) {
 	}{
 		"busy":        {backup.ErrBusy, http.StatusConflict},
 		"exists":      {backup.ErrArchiveExists, http.StatusConflict},
+		"exhausted":   {backup.ErrNameExhausted, http.StatusInternalServerError},
 		"too large":   {backup.ErrTooLarge, http.StatusRequestEntityTooLarge},
 		"max bytes":   {&http.MaxBytesError{Limit: 1}, http.StatusRequestEntityTooLarge},
 		"invalid":     {backup.ErrInvalidArchive, http.StatusBadRequest},

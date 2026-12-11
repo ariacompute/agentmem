@@ -61,20 +61,26 @@ agentmem verify-backup --in FILE
 | 方法 + 路径 | 权限 | 行为 |
 |---|---|---|
 | `GET /v1/backup` | `audit:read` | 调度状态 + 最近一次结果 + 归档列表（≤100）+ 上传上限 |
-| `POST /v1/backup` | `migrate:run` | 立即备份，`201` + `Record`；忙时 `409` |
+| `POST /v1/backup` | `migrate:run` | 立即备份，`201` + `Record`；忙或目标毫秒已被并发写入占用时 `409` |
 | `GET /v1/backup/archive?name=` | `audit:read` | 流式下载；名称非法 `400`，不存在 `404` |
 | `PUT /v1/backup/archive?name=` | `migrate:run` | `application/gzip` 原始上传；校验后落盘；损坏 `400`、同名 `409`、超限 `413`、类型不符 `415` |
 | `POST /v1/backup/restore` | `migrate:run` | `{name, mode, conflict, dry_run, force}`；`200` 报告；忙 `409`；`name` 必须是 `AGENTMEM_BACKUP_DIR` 内的规范名 |
 
 - 下载、上传、创建与恢复都通过 `http.ResponseController` 解除全局 15s/30s 读写超时，
   否则大归档会被服务端超时截断。
-- 上传临时文件建在 `AGENTMEM_BACKUP_DIR` 内（同文件系统 `rename`），失败或校验不通过即删除；
-  上限 4 GiB（`backup.MaxUploadBytes`）。归档发布后名称不可覆盖。
+- 上传临时文件建在 `AGENTMEM_BACKUP_DIR` 内，校验通过后用硬链接（`os.Link`）发布到规范名称：
+  链接是原子的且从不覆盖，同名并发写入只能有一个成功，另一个得到 `409`。不支持硬链接的文件
+  系统回退为「先 `stat` 再 `rename`」，该路径仍有理论竞态，只会在这种挂载上出现。失败或校验
+  不通过即删除临时文件；上限 4 GiB（`backup.MaxUploadBytes`）。归档发布后名称不可覆盖。
 - 恢复的 `name` 含路径分隔符或绝对路径一律 `400 name must be a canonical archive name`，
   该判断发生在任何磁盘访问之前，因此存在与不存在的路径回答相同；路径能力只留给 CLI 的
   `restore --in`（第 2 节）。
-- `GET /v1/backup` 的每条归档都从 manifest 读取 `git_head` 与 `counts`。manifest 读不出来时
-  该条按 0 计数、`git_head` 为空，并记一条只含错误类型的告警——列表与 `--keep` 裁剪继续可用。
+- `GET /v1/backup` 的每条归档都从 manifest 读取 `git_head` 与 `counts`；同一进程内按
+  名称 + 大小 + mtime 缓存，轮询不会重复打开 gzip。manifest 读不出来时该条按 0 计数、
+  `git_head` 为空、`manifest_unreadable=true`，并记一条只含错误类型的告警——列表与
+  `--keep` 裁剪继续可用，控制台在 Bodies 列显示「不可读」而不是 0。
+- 1000 个连续毫秒都被占用意味着时钟或目录不是进程预期的状态，属内部/环境异常而非冲突，
+  创建返回 `500 internal error`（`backup.ErrNameExhausted`）。
 - 错误正文固定：`400 backup request rejected` / `400 name must be a canonical archive name` /
   `404 archive not found` / `409 backup is busy or the archive already exists` /
   `413 archive exceeds the upload or extraction limit` / `415 Content-Type must be application/gzip` /

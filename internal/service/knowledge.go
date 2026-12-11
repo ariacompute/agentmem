@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"agentmem/internal/adapter"
+	"agentmem/internal/backup"
 	"agentmem/internal/bridges"
 	"agentmem/internal/compute"
 	"agentmem/internal/config"
@@ -90,7 +91,10 @@ type KnowledgeService struct {
 	GraphWriter    *graph.Writer
 	GraphProjector *graph.Projector
 	backup         backupState
-	closer         func() error
+	// lister caches archive manifests so the status endpoint never reopens a
+	// gzip member per poll (see backup.Lister).
+	lister backup.Lister
+	closer func() error
 }
 
 // Assemble wires configuration to implementations. With no DSN it uses the

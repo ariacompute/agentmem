@@ -19,6 +19,7 @@ var (
 	createTemp  = os.CreateTemp
 	mkdirTemp   = os.MkdirTemp
 	renamePath  = os.Rename
+	linkPath    = os.Link
 	removePath  = os.Remove
 	removeAll   = os.RemoveAll
 	mkdirAll    = os.MkdirAll

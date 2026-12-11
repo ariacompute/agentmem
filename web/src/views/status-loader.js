@@ -23,11 +23,16 @@ function messageOf(reason) {
 
 // The server stamps the release tag and revision at build time. This is
 // machine data, not prose: trimming the revision here keeps the footer compact
-// even when a caller passes a full hash. No stamp, no footer line.
+// even when a caller passes a full hash. dev/unknown are the loader's fallback
+// sentinels, so a build without a real stamp must render no footer line at all.
+const STAMP_SENTINELS = new Set(['dev', 'unknown'])
+
 function buildLabel(health) {
   const version = String(health?.version ?? '')
   const commit = String(health?.commit ?? '').slice(0, 7)
-  return commit ? `${version}@${commit}` : version
+  if (STAMP_SENTINELS.has(version)) return ''
+  if (!commit || STAMP_SENTINELS.has(commit)) return version
+  return `${version}@${commit}`
 }
 
 /**

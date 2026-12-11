@@ -186,8 +186,10 @@ function buildFooter() {
   const theme = getTheme()
   const footer = el('footer', 'footer')
   const inner = el('div', 'footer-inner')
-  inner.appendChild(el('span', null, t('shell', 'subtitle')))
+  // The build stamp sits to the left of the subtitle; the footer meta stays
+  // pushed to the far end by its own margin.
   if (statusState.build) inner.appendChild(el('span', 'footer-build', statusState.build))
+  inner.appendChild(el('span', null, t('shell', 'subtitle')))
   const meta = el('div', 'footer-meta')
   meta.appendChild(el('span', null, t('shell', 'footerSource')))
   meta.appendChild(chip(getLang()))

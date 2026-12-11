@@ -9,8 +9,10 @@ import (
 )
 
 // cmdBackup writes one archive. --out is a directory: the canonical file name
-// carries the timestamp, so two runs in the same second never collide, and a
-// user-chosen file name would make the archive invisible to "backups".
+// carries the timestamp at millisecond precision, so a run that lands on an
+// already occupied millisecond moves to the next free one instead of replacing
+// an existing archive. A user-chosen file name would make the archive invisible
+// to "backups".
 func cmdBackup(args []string, out io.Writer) error {
 	fs := newFlags("backup")
 	envPath := fs.String("env", "", "path to .env file (default .env)")

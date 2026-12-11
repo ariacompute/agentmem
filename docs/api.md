@@ -188,7 +188,7 @@ scope，见 [mcp.md](./mcp.md)。
 | `404` | 图节点不可见、图已禁用、未知路径 | `node not found or access denied` / `not found` |
 | `404` | 备份归档不存在 | `archive not found` |
 | `405` | 已知路径使用了不支持的方法 | `method not allowed` |
-| `409` | 备份单飞被占用或同名归档已存在 | `backup is busy or the archive already exists` |
+| `409` | 备份单飞被占用、同名归档已存在或目标毫秒被并发占用 | `backup is busy or the archive already exists` |
 | `413` | `/mcp` 请求体超过 4 MiB | `request body is too large` |
 | `413` | 备份上传或解压超过上限 | `archive exceeds the upload or extraction limit` |
 | `415` | 备份上传不是 `application/gzip` | `Content-Type must be application/gzip` |
@@ -845,15 +845,18 @@ scope，见 [mcp.md](./mcp.md)。
 - `scheduled` / `interval_ms` / `keep` 是配置值；`running` 表示单飞槽被占用（创建、上传、恢复共用）；
   `last` 在本次进程内尚未跑过备份时为 `null`，否则是 `{at, status, bytes}`，`status` 为 `ok` 或 `failed`。
 - 失败只记类型：响应与日志都不含路径、归档内容或存储错误原文。
-- `git_head` 与 `counts` 来自归档 manifest；manifest 不可读时该条按 0 列出且省略 `git_head`，
-  列表本身不报错，`--keep` 裁剪也不受影响。
+- `git_head` 与 `counts` 来自归档 manifest；manifest 不可读时该条按 0 列出、省略 `git_head`
+  并置 `manifest_unreadable: true`（控制台据此显示「不可读」而不是空归档），列表本身不报错，
+  `--keep` 裁剪也不受影响。同一进程内 manifest 按名称 + 大小 + mtime 缓存，轮询不会重复解压。
 - 归档目录不存在时 `archives` 为空数组，而不是错误；`archives` 只含规范名称的文件。
 
 ### 10.2 `POST /v1/backup`
 
 需要 `migrate:run`。立即生成一个归档，body 被忽略；成功 `201` + 与 `archives` 元素同形的 `Record`。
-单飞槽被占用或同名归档已存在为 `409 backup is busy or the archive already exists`；
-元数据存储不支持备份（未实现 `meta.BackupStore`）为 `400 backup request rejected`。
+单飞槽被占用、同名归档已存在（创建与上传都会以硬链接排他发布，绝不覆盖）或目标毫秒
+已被另一进程占用为 `409 backup is busy or the archive already exists`；
+元数据存储不支持备份（未实现 `meta.BackupStore`）为 `400 backup request rejected`；
+1000 个连续毫秒都被占用属内部/环境异常，返回 `500 internal error`。
 该请求解除服务端写超时，归档再大也不会被 30s 截断。
 
 ### 10.3 `GET /v1/backup/archive?name=`

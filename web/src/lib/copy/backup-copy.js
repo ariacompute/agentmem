@@ -61,6 +61,7 @@ export const BACKUP_KEYS = [
   'goneTitle',
   'goneBody',
   'goneStep1',
+  'bodiesUnreadable',
 ]
 
 const rows = {
@@ -120,6 +121,7 @@ const rows = {
     "Archive not found",
     "This archive was removed or renamed after the list was loaded.",
     "Refresh the list and try again.",
+    'Unreadable',
   ],
   zh: [
     '备份',
@@ -177,6 +179,7 @@ const rows = {
     "归档不存在",
     "该归档在列表加载后被删除或改名。",
     "刷新列表后重试。",
+    '不可读',
   ],
   'zh-TW': [
     '備份',
@@ -234,6 +237,7 @@ const rows = {
     "歸檔不存在",
     "該歸檔在清單載入後被刪除或改名。",
     "重新整理清單後重試。",
+    '無法讀取',
   ],
   es: [
     'Copia de seguridad',
@@ -291,6 +295,7 @@ const rows = {
     "Archivo no encontrado",
     "Este archivo se eliminó o renombró después de cargar la lista.",
     "Actualiza la lista y vuelve a intentarlo.",
+    'Ilegible',
   ],
   fr: [
     'Sauvegarde',
@@ -348,6 +353,7 @@ const rows = {
     "Archive introuvable",
     "Cette archive a été supprimée ou renommée après le chargement de la liste.",
     "Actualisez la liste puis réessayez.",
+    'Illisible',
   ],
   de: [
     'Sicherung',
@@ -405,6 +411,7 @@ const rows = {
     "Archiv nicht gefunden",
     "Dieses Archiv wurde nach dem Laden der Liste entfernt oder umbenannt.",
     "Aktualisiere die Liste und versuche es erneut.",
+    'Nicht lesbar',
   ],
   it: [
     'Backup dati',
@@ -462,6 +469,7 @@ const rows = {
     "Archivio non trovato",
     "Questo archivio è stato rimosso o rinominato dopo il caricamento dell’elenco.",
     "Aggiorna l’elenco e riprova.",
+    'Illeggibile',
   ],
   ru: [
     'Резервные копии',
@@ -519,6 +527,7 @@ const rows = {
     "Архив не найден",
     "Этот архив был удалён или переименован после загрузки списка.",
     "Обновите список и повторите попытку.",
+    'Не читается',
   ],
   ja: [
     'バックアップ',
@@ -576,6 +585,7 @@ const rows = {
     "アーカイブが見つかりません",
     "このアーカイブは一覧の読み込み後に削除または改名されました。",
     "一覧を更新してから再試行します。",
+    '読み取り不可',
   ],
   ko: [
     '백업',
@@ -633,6 +643,7 @@ const rows = {
     "아카이브를 찾을 수 없습니다",
     "이 아카이브는 목록을 불러온 뒤 삭제되었거나 이름이 바뀌었습니다.",
     "목록을 새로 고친 뒤 다시 시도하세요.",
+    '읽을 수 없음',
   ],
   pt: [
     'Cópia de segurança',
@@ -690,6 +701,7 @@ const rows = {
     "Arquivo não encontrado",
     "Este arquivo foi removido ou renomeado depois de a lista ser carregada.",
     "Atualize a lista e tente novamente.",
+    'Ilegível',
   ],
   ar: [
     'النسخ الاحتياطي',
@@ -747,6 +759,7 @@ const rows = {
     "الأرشيف غير موجود",
     "حُذف هذا الأرشيف أو أُعيدت تسميته بعد تحميل القائمة.",
     "حدّث القائمة ثم أعد المحاولة.",
+    'غير قابل للقراءة',
   ],
   hi: [
     'बैकअप',
@@ -804,6 +817,7 @@ const rows = {
     "संग्रह नहीं मिला",
     "सूची लोड होने के बाद यह संग्रह हटा दिया गया या उसका नाम बदल दिया गया।",
     "सूची रीफ़्रेश करें और फिर प्रयास करें।",
+    'अपठनीय',
   ],
 }
 

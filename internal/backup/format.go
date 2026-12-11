@@ -32,6 +32,10 @@ var (
 	ErrInvalidArchive = errors.New("backup: invalid archive")
 	// ErrArchiveExists marks an upload whose name is already present.
 	ErrArchiveExists = errors.New("backup: archive already exists")
+	// ErrNameExhausted marks a directory where no archive name in the bounded
+	// search window is free. It is an internal or environment fault (the clock
+	// or the directory is not what this process expects), not a conflict.
+	ErrNameExhausted = errors.New("backup: no free archive name in the backup directory")
 	// ErrTargetNotEmpty marks an exact restore into an existing bundle.
 	ErrTargetNotEmpty = errors.New("backup: restore target is not empty")
 	// ErrTooLarge marks an archive that exceeds the extraction bounds.
@@ -75,6 +79,10 @@ type Record struct {
 	SizeBytes int64     `json:"size_bytes"`
 	GitHead   string    `json:"git_head,omitempty"`
 	Counts    Counts    `json:"counts"`
+	// ManifestUnreadable reports that the manifest could not be read, so
+	// Counts and GitHead are unknown rather than zero. Creation and upload
+	// always return a readable record.
+	ManifestUnreadable bool `json:"manifest_unreadable,omitempty"`
 }
 
 // LastRun is the outcome of the most recent scheduled or manual backup.

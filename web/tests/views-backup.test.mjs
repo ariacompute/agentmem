@@ -136,6 +136,20 @@ describe('backup view', () => {
     assert.equal(state.form.name, '', 'the view never mutates the state itself')
   })
 
+  it('marks an archive whose manifest could not be read', () => {
+    const { host } = render({
+      archives: [
+        { name: ARCHIVE, created_at: '2026-12-02T10:15:00.123Z', size_bytes: 1234, manifest_unreadable: true },
+      ],
+    })
+
+    assert.ok(descendants(host).some((node) => node.textContent === ARCHIVE))
+    assert.ok(
+      descendants(host).some((node) => node.textContent === 'Unreadable'),
+      'an unreadable manifest must not render as an empty archive',
+    )
+  })
+
   it('renders a full report, including the first 100 actions', () => {
     const { host } = render({
       archives: [{ name: ARCHIVE, created_at: '2026-12-02T10:15:00.123Z', size_bytes: 1234, counts: { bodies: 2 } }],

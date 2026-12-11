@@ -125,6 +125,7 @@ func (s *KnowledgeService) ArchiveFile(name string) (string, error) {
 }
 
 // ListBackups returns the archives in the configured directory, newest first.
+// Manifests are cached across polls by the service's lister.
 func (s *KnowledgeService) ListBackups(ctx context.Context) ([]backup.Record, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
@@ -132,7 +133,7 @@ func (s *KnowledgeService) ListBackups(ctx context.Context) ([]backup.Record, er
 	if _, err := s.backupStore(); err != nil {
 		return nil, err
 	}
-	return backup.List(s.backupDir())
+	return s.lister.List(s.backupDir())
 }
 
 // ImportArchive verifies an uploaded archive and publishes it under the

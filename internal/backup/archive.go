@@ -147,7 +147,7 @@ func Create(ctx context.Context, deps Deps, opts CreateOptions) (Record, error) 
 		return Record{}, fmt.Errorf("backup: chmod archive: %w", err)
 	}
 	finalPath := filepath.Join(dir, name)
-	if err := renamePath(outName, finalPath); err != nil {
+	if err := publishArchive(outName, finalPath); err != nil {
 		return Record{}, fmt.Errorf("backup: publish archive: %w", err)
 	}
 	committed = true
@@ -189,7 +189,30 @@ func freeArchiveName(dir string, at time.Time) (string, time.Time, error) {
 		}
 		at = at.Add(time.Millisecond)
 	}
-	return "", at, fmt.Errorf("%w: no free archive name", ErrArchiveExists)
+	return "", at, fmt.Errorf("%w: %d milliseconds occupied", ErrNameExhausted, archiveNameAttempts)
+}
+
+// publishArchive gives a finished temporary file its final name without ever
+// replacing an existing archive. A hard link is atomic and fails with EEXIST
+// when another writer got there first; a filesystem without hard links falls
+// back to a stat-guarded rename, which keeps backups working there but cannot
+// close the race.
+func publishArchive(tmp, final string) error {
+	err := linkPath(tmp, final)
+	if err == nil {
+		// The final name now owns the inode; the temporary name is redundant.
+		_ = removePath(tmp)
+		return nil
+	}
+	if errors.Is(err, os.ErrExist) {
+		return ErrArchiveExists
+	}
+	if _, statErr := statPath(final); statErr == nil {
+		return ErrArchiveExists
+	} else if !errors.Is(statErr, os.ErrNotExist) {
+		return fmt.Errorf("backup: inspect archive name: %w", statErr)
+	}
+	return renamePath(tmp, final)
 }
 
 // countBodies counts concept documents the same way the canonical bundle does:

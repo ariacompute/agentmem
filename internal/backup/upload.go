@@ -64,7 +64,7 @@ func Import(dir, name string, r io.Reader) (Record, error) {
 	if err := archive.Close(); err != nil {
 		return Record{}, err
 	}
-	if err := renamePath(tmpName, final); err != nil {
+	if err := publishArchive(tmpName, final); err != nil {
 		return Record{}, fmt.Errorf("backup: publish archive: %w", err)
 	}
 	committed = true

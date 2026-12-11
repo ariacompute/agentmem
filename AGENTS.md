@@ -91,8 +91,10 @@ upward import: `internal/auth` (consumed by `handlers` / `cli`),
   must never contain `.env`, DSNs, tokens or audit rows. `exact` replaces the
   bundle and must reopen `okf` / `vcs` (old handles cache the replaced `.git`);
   `merge` rewrites bodies through `OKFStore.Put` and imports only ACL,
-  fingerprints and cursors. Concurrency is one in-process single-flight slot —
-  there is no cross-process lock, so CLI and `serve` must not write at once.
+  fingerprints and cursors. Concurrency is one in-process single-flight slot, and archive
+  *publish* is exclusive across processes (hard link, never an overwrite; filesystems without
+  hard links fall back to a stat-guarded rename). Restore still rewrites the bundle and metadata
+  with no cross-process lock, so CLI and `serve` must not restore at the same time.
 - **MCP write tools are off by default.** `/mcp` (Streamable HTTP) and
   `agentmem mcp` (stdio) share one protocol core in `internal/mcp`. Read tools
   are always listed; write tools are registered only when

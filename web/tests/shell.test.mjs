@@ -297,6 +297,12 @@ describe('console shell', () => {
       'AgentMem',
     )
     assert.ok(findByText(app, 'footer-build', 'v1.5.0@cd9a8b9'), 'footer build stamp is missing')
+    const footerInner = descendants(app).find((node) => node._classes.has('footer-inner'))
+    const texts = footerInner.children.map((node) => node.textContent)
+    const buildIndex = texts.indexOf('v1.5.0@cd9a8b9')
+    const subtitleIndex = texts.findIndex((text) => text.startsWith('OKF+Git canonical bodies'))
+    assert.ok(buildIndex >= 0 && subtitleIndex >= 0, 'footer build stamp or subtitle is missing')
+    assert.ok(buildIndex < subtitleIndex, 'the build stamp must sit to the left of the subtitle')
     assert.ok(descendants(app).some((node) => node.textContent === 'Service health'))
     assert.ok(descendants(app).some((node) => node.textContent.includes('concepts/example')))
     assert.equal(descendants(app).filter((node) => node._classes.has('footer')).length, 1)

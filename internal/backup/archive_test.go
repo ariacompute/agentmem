@@ -397,8 +397,11 @@ func TestCreateHashAndOutputErrors(t *testing.T) {
 			},
 		},
 		{
-			name: "rename",
+			name: "publish",
 			run: func(t *testing.T) error {
+				// A filesystem without hard links falls back to rename; both
+				// steps fail so the create reports the publish error.
+				setSeam(t, &linkPath, func(string, string) error { return boom })
 				setSeam(t, &renamePath, func(string, string) error { return boom })
 				_, err := Create(context.Background(), Deps{Meta: seededMeta(t), BundleRoot: emptyBundle(t)}, CreateOptions{Dir: t.TempDir()})
 				return err
@@ -696,7 +699,79 @@ func TestFreeArchiveNameErrors(t *testing.T) {
 
 	// A stat that keeps reporting an existing file exhausts the bounded search.
 	setSeam(t, &statPath, func(string) (os.FileInfo, error) { return nil, nil })
-	if _, _, err := freeArchiveName(t.TempDir(), time.Now()); !errors.Is(err, ErrArchiveExists) {
+	if _, _, err := freeArchiveName(t.TempDir(), time.Now()); !errors.Is(err, ErrNameExhausted) {
 		t.Fatalf("occupied names = %v", err)
+	}
+}
+
+func TestPublishArchiveNeverReplaces(t *testing.T) {
+	dir := t.TempDir()
+	final := filepath.Join(dir, "archive.tar.gz")
+	first := filepath.Join(dir, "first.tmp")
+	second := filepath.Join(dir, "second.tmp")
+	if err := os.WriteFile(first, []byte("first"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(second, []byte("second"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := publishArchive(first, final); err != nil {
+		t.Fatalf("publish: %v", err)
+	}
+	if _, err := os.Stat(first); !os.IsNotExist(err) {
+		t.Fatalf("temporary name survived publish: %v", err)
+	}
+	if err := publishArchive(second, final); !errors.Is(err, ErrArchiveExists) {
+		t.Fatalf("occupied name = %v", err)
+	}
+	if data, err := os.ReadFile(final); err != nil || string(data) != "first" {
+		t.Fatalf("existing archive was replaced: %q (%v)", data, err)
+	}
+	if _, err := os.Stat(second); err != nil {
+		t.Fatalf("temporary file must stay for the caller to clean up: %v", err)
+	}
+}
+
+func TestPublishArchiveFallsBackWithoutHardLinks(t *testing.T) {
+	boom := errors.New("boom")
+	setSeam(t, &linkPath, func(string, string) error { return boom })
+	dir := t.TempDir()
+	final := filepath.Join(dir, "archive.tar.gz")
+	tmp := filepath.Join(dir, "one.tmp")
+	if err := os.WriteFile(tmp, []byte("one"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := publishArchive(tmp, final); err != nil {
+		t.Fatalf("fallback publish: %v", err)
+	}
+	if data, err := os.ReadFile(final); err != nil || string(data) != "one" {
+		t.Fatalf("fallback archive = %q (%v)", data, err)
+	}
+
+	// The fallback still refuses an occupied name instead of overwriting.
+	other := filepath.Join(dir, "two.tmp")
+	if err := os.WriteFile(other, []byte("two"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := publishArchive(other, final); !errors.Is(err, ErrArchiveExists) {
+		t.Fatalf("occupied fallback = %v", err)
+	}
+	if data, err := os.ReadFile(final); err != nil || string(data) != "one" {
+		t.Fatalf("fallback replaced the archive: %q (%v)", data, err)
+	}
+
+	// A name probe that fails for a reason other than "missing" is an error.
+	setSeam(t, &statPath, func(string) (os.FileInfo, error) { return nil, boom })
+	if err := publishArchive(other, filepath.Join(dir, "three.tar.gz")); err == nil {
+		t.Fatal("stat failure ignored")
+	}
+
+	// A rename failure in the fallback is reported to the caller.
+	setSeam(t, &statPath, os.Stat)
+	setSeam(t, &renamePath, func(string, string) error { return boom })
+	if err := publishArchive(other, filepath.Join(dir, "four.tar.gz")); err == nil {
+		t.Fatal("rename failure ignored")
 	}
 }

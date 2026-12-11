@@ -120,10 +120,13 @@ func TestImportFailures(t *testing.T) {
 		}
 	})
 
-	t.Run("rename", func(t *testing.T) {
+	t.Run("publish", func(t *testing.T) {
+		// Rename is only reached when hard links are unavailable; both failing
+		// keeps the publish error observable.
+		setSeam(t, &linkPath, func(string, string) error { return boom })
 		setSeam(t, &renamePath, func(string, string) error { return boom })
 		if _, err := Import(t.TempDir(), name, bytes.NewReader(raw)); err == nil {
-			t.Fatal("rename failure ignored")
+			t.Fatal("publish failure ignored")
 		}
 	})
 }

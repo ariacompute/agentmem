@@ -1,6 +1,7 @@
 package backup
 
 import (
+	"bytes"
 	"errors"
 	"os"
 	"path/filepath"
@@ -28,8 +29,9 @@ func TestListSortsAndSkips(t *testing.T) {
 	if err != nil || len(records) != 2 || records[0].Name != neo || records[1].Name != old {
 		t.Fatalf("records = %+v (%v)", records, err)
 	}
-	// Neither file is an archive: listing must still succeed, at zero counts.
-	if records[0].GitHead != "" || records[0].Counts != (Counts{}) {
+	// Neither file is an archive: listing must still succeed, at zero counts,
+	// but the record says the counts are unknown rather than zero.
+	if records[0].GitHead != "" || records[0].Counts != (Counts{}) || !records[0].ManifestUnreadable {
 		t.Fatalf("unreadable archive = %+v", records[0])
 	}
 
@@ -56,6 +58,67 @@ func TestListReadsManifest(t *testing.T) {
 	if records[0].GitHead != manifest.GitHead || records[0].Counts != manifest.Counts {
 		t.Fatalf("record = %+v, manifest = %+v", records[0], manifest)
 	}
+	if records[0].ManifestUnreadable {
+		t.Fatalf("readable archive marked unreadable: %+v", records[0])
+	}
+}
+
+func TestListerCachesManifests(t *testing.T) {
+	dir := t.TempDir()
+	manifest := testManifest([]byte("meta"), []byte("bundle"))
+	manifest.GitHead = "deadbeef"
+	manifest.Counts = Counts{Concepts: 2, Bodies: 2}
+	buildArchive(t, dir, manifest, map[string][]byte{
+		memberMetadata: []byte("meta"),
+		memberBundle:   []byte("bundle"),
+	}, []string{memberMetadata, memberBundle})
+
+	lister := &Lister{}
+	first, err := lister.List(dir)
+	if err != nil || len(first) != 1 || first[0].Counts != manifest.Counts || first[0].ManifestUnreadable {
+		t.Fatalf("first list = %+v (%v)", first, err)
+	}
+
+	// Rewrite the archive with the same byte length and restore the mtime: a
+	// cached listing must not reopen it, even though it is now garbage.
+	path := filepath.Join(dir, first[0].Name)
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, bytes.Repeat([]byte("x"), len(raw)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chtimes(path, info.ModTime(), info.ModTime()); err != nil {
+		t.Fatal(err)
+	}
+	cached, err := lister.List(dir)
+	if err != nil || len(cached) != 1 || cached[0].Counts != manifest.Counts || cached[0].ManifestUnreadable {
+		t.Fatalf("cached list = %+v (%v)", cached, err)
+	}
+
+	// A changed mtime invalidates the entry and the damaged manifest surfaces.
+	touched := info.ModTime().Add(time.Second)
+	if err := os.Chtimes(path, touched, touched); err != nil {
+		t.Fatal(err)
+	}
+	fresh, err := lister.List(dir)
+	if err != nil || len(fresh) != 1 || !fresh[0].ManifestUnreadable || fresh[0].Counts != (Counts{}) {
+		t.Fatalf("fresh list = %+v (%v)", fresh, err)
+	}
+
+	// A removed archive disappears and its cache entry is evicted.
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	gone, err := lister.List(dir)
+	if err != nil || len(gone) != 0 {
+		t.Fatalf("after remove = %+v (%v)", gone, err)
+	}
 }
 
 func TestListErrors(t *testing.T) {
@@ -71,6 +134,13 @@ func TestListErrors(t *testing.T) {
 	})
 	if _, err := List(t.TempDir()); err == nil {
 		t.Fatal("info error ignored")
+	}
+}
+
+func TestListerListErrors(t *testing.T) {
+	setSeam(t, &readDirPath, func(string) ([]os.DirEntry, error) { return nil, errors.New("boom") })
+	if _, err := (&Lister{}).List(t.TempDir()); err == nil {
+		t.Fatal("readdir error ignored")
 	}
 }
 

@@ -101,7 +101,7 @@ go run ./scripts/coverage -profile coverage.out -exclude exceptions.txt
 | `writeFile` / `renameFile` | `internal/meta/file_fake.go` | 快照写入与改名失败分支 |
 | `makeResourceDir` / `createResourceTemp` / `renameResource` | `internal/store/resource.go` | 资源文件原子写的目录、临时文件、改名失败分支 |
 | `absPath` | `internal/config/config.go` | 备份目录不得位于 `git.root` 内：工作目录消失时的 `filepath.Abs` 失败分支 |
-| `now` / `createTemp` / `mkdirTemp` / `renamePath` / `removePath` / `removeAll` / `mkdirAll` / `walkPath` / `relPath` / `openPath` / `openCreate` / `readPath` / `writePath` / `statPath` / `readDirPath` / `chmodPath` / `writeTo` / `closeFile` / `syncFile` / `marshalJSON` / `marshalIndent` / `newTarWriter` / `newGzipWriter` | `internal/backup/fs.go` | 归档创建的写入/同步/改名失败、bundle 遍历与解包错误、manifest 编码与 tar/gzip 构造失败分支 |
+| `now` / `createTemp` / `mkdirTemp` / `renamePath` / `linkPath` / `removePath` / `removeAll` / `mkdirAll` / `walkPath` / `relPath` / `openPath` / `openCreate` / `readPath` / `writePath` / `statPath` / `readDirPath` / `chmodPath` / `writeTo` / `closeFile` / `syncFile` / `marshalJSON` / `marshalIndent` / `newTarWriter` / `newGzipWriter` | `internal/backup/fs.go` | 归档创建的写入/同步/排他发布（硬链接与无硬链接回退）失败、bundle 遍历与解包错误、manifest 编码与 tar/gzip 构造失败分支 |
 | `MaxUploadBytes` / `maxManifestBytes` / `maxMetadataBytes` / `maxExtractBytes` / `maxArchiveMembers` | `internal/backup/fs.go` | 上传、成员与解压总量上限（测试下调，避免分配 GiB 级内存） |
 | `openBundle` / `newGitRepo` / `absPath` / `tempDir` | `internal/service/backup.go` | exact 恢复后重新打开 OKF/Git、路径解析与临时目录失败分支 |
 | `startBackupScheduler` / `backupRun` | `internal/cli/root.go` | `serve` 仅在启用时启动调度器，以及每次 tick 的归档 + 保留裁剪 |
@@ -156,4 +156,4 @@ coveragePathIgnorePatterns = ["tests/**"]
   动态 `import('../src/main.js?case=…')` 为每个场景取一份新模块实例。
 - **断言质量**：错误路径断言固定文案且不泄露请求 URL；归一化后的调用记录不把点击事件算作
   动作参数（`isEvent` 过滤），否则 `deepEqual` 只会比较事件对象。
-- **当前**：23 个 spec / 186 条用例，行与函数均为 100%。新增分支必须同时覆盖正常与异常路径。
+- **当前**：23 个 spec / 190 条用例，行与函数均为 100%。新增分支必须同时覆盖正常与异常路径。
