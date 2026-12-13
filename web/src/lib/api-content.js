@@ -52,6 +52,10 @@ export const errorLines = [
   '{"error": "method not allowed"}',
   '{"error": "node not found or access denied"}',
   '{"jsonrpc": "2.0", "id": 1, "error": {"code": -32601, "message": "method not found"}}',
+  '{"jsonrpc": "2.0", "id": 1, "error": {"code": -32002, "message": "document not found or access denied"}}',
+  '{"jsonrpc": "2.0", "id": 1, "error": {"code": -32003, "message": "write denied"}}',
+  '{"jsonrpc": "2.0", "id": 1, "error": {"code": -32602, "message": "write rejected"}}',
+  '{"jsonrpc": "2.0", "id": 1, "error": {"code": -32004, "message": "session not found"}}',
   '{"error": "computation rejected", "envelope": {"concept_id": "computations/example", "display_allowed": false, "verified": false}}',
 ]
 
@@ -63,7 +67,8 @@ export const graphLines = [
   'AGENTMEM_GRAPH_ENABLED=false   /v1/graph* and /mcp answer JSON 404',
   'reads: knowledge:read   ·   PUT /v1/graph/node · POST /v1/graph/edges: graph:write',
   'POST /v1/graph/index: migrate:run (projection rebuild, body is {})',
-  'depth 1-8, default 3 (AGENTMEM_GRAPH_MAX_DEPTH) · limit <= 200 · ontology mismatch 422 · unknown type or dangling target warns',
+  'depth default 1 (neighbors) / 3 (path), cap AGENTMEM_GRAPH_MAX_DEPTH (1-8, default 3) · limit <= 200 · ontology mismatch 422 · unknown type or dangling target warns',
+  'MCP refusals stay classified: missing scope -32003 forbidden · ACL or owner -32003 write denied · bad arguments -32602 write rejected or graph request rejected · absent or invisible -32002',
   'POST /mcp: JSON-RPC 2.0 · read tools search_terms · get_node · neighbors · path · check_answerable · graph_schema · graph_stats · graph_retrieve · query · list_concepts · read_knowledge · list_decisions · list_computations',
   'GET /mcp: event stream for a live session · DELETE /mcp: close it (204) · 2024-11-05 stays stateless',
   'AGENTMEM_MCP_WRITE=false hides write tools; true registers put_knowledge · put_graph_node · append_graph_edge · run_computation · rebuild_graph_index, each gated by its own scope',
@@ -121,10 +126,12 @@ export const endpoints = [
     request: 'GET /healthz',
     response: `{
   "status": "ok",
-  "version": "v1.5.0",
-  "commit": "cd9a8b9",
+  "version": "v1.6.0",
+  "commit": "5086903",
   "postgres": "fake (offline)",
   "compute_runtimes": "bigquery,dbt,looker,postgres,python",
+  "graph": "builtin",
+  "adapter:okf": "ok",
   "adapter:memory": "ok"
 }`,
   },

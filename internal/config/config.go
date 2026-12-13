@@ -20,10 +20,10 @@ import (
 const EnvPrefix = "AGENTMEM_"
 
 // Version is the release tag stamped into the binary, with its git prefix
-// verbatim ("v1.5.0"). Commit is the seven character git revision. Both are
+// verbatim ("v1.6.0"). Commit is the seven character git revision. Both are
 // vars so go build -ldflags "-X agentmem/internal/config.Version=..." can
 // overwrite them; the sentinels make an unstamped build obvious in /healthz
-// and in the console footer, which renders "v1.5.0@cd9a8b9".
+// and in the console footer, which renders "v1.6.0@5086903".
 var (
 	Version = "dev"
 	Commit  = "unknown"

@@ -211,8 +211,8 @@ scope，见 [mcp.md](./mcp.md)。
 ```json
 {
   "status": "ok",
-  "version": "v1.5.0",
-  "commit": "cd9a8b9",
+  "version": "v1.6.0",
+  "commit": "5086903",
   "postgres": "fake (offline)",
   "compute_runtimes": "bigquery,dbt,looker,postgres,python",
   "graph": "builtin",

@@ -210,8 +210,12 @@ describe('api-content endpoints', () => {
   it('keeps the samples true to what the server actually answers', () => {
     const health = JSON.parse(endpoints.find((entry) => entry.path === '/healthz').response)
     // Mirrors internal/config: the footer reads the same build stamp.
-    assert.equal(health.version, 'v1.5.0')
-    assert.equal(health.commit, 'cd9a8b9')
+    assert.equal(health.version, 'v1.6.0')
+    assert.equal(health.commit, '5086903')
+    // Mirrors internal/service/knowledge.go Health: graph and one key per
+    // enabled adapter are always part of the snapshot.
+    assert.equal(health.graph, 'builtin')
+    assert.equal(health['adapter:okf'], 'ok')
     // Mirrors internal/compute/runtime.go: RuntimeNames is the fixed list.
     assert.equal(health.compute_runtimes, 'bigquery,dbt,looker,postgres,python')
 
@@ -219,6 +223,24 @@ describe('api-content endpoints', () => {
     // A private document's owner must match the caller, so the sample omits the
     // field and lets the server default it to the authenticated subject.
     assert.equal('owner' in JSON.parse(put.request).document, false)
+  })
+
+  it('documents MCP write tools and the refusal codes that separate ACL from bad input', () => {
+    // docs/mcp.md section 5: -32003 write denied is a permission refusal,
+    // -32602 write rejected is a malformed request, -32002 is invisible.
+    const samples = errorLines.map((line) => JSON.parse(line).error)
+    assert.ok(samples.some((e) => e.code === -32003 && e.message === 'write denied'))
+    assert.ok(samples.some((e) => e.code === -32602 && e.message === 'write rejected'))
+    assert.ok(samples.some((e) => e.code === -32002 && e.message === 'document not found or access denied'))
+    assert.ok(graphLines.some((line) => line.includes('write denied')))
+    assert.ok(graphLines.some((line) => line.includes('write rejected')))
+    // The write tools exist behind AGENTMEM_MCP_WRITE, so the transport is not
+    // read-only and the neighbours depth follows AGENTMEM_GRAPH_MAX_DEPTH.
+    for (const code of LANG_CODES) {
+      const table = resolve(apiCopy, code)
+      assert.match(table.epMCP, /AGENTMEM_MCP_WRITE=true/, `${code}.epMCP`)
+      assert.match(table.epGraphNeighbors, /1[-–〜]8/, `${code}.epGraphNeighbors`)
+    }
   })
 
   it('keeps the route count in .env.example in sync with the endpoint table', () => {
