@@ -85,6 +85,57 @@ func TestMCPStreamableHTTPSession(t *testing.T) {
 	}
 }
 
+// TestMCPPutSeparatesAclDenialFromBadInput pins what a connector can branch on:
+// an ownership/ACL refusal is a permission answer (-32003 "write denied"), while
+// a request the backend rejects stays -32602 "write rejected". Neither response
+// may carry store or OKF text, and a refused write must not land.
+func TestMCPPutSeparatesAclDenialFromBadInput(t *testing.T) {
+	opts := openOptions()
+	opts.MCP.Write = true
+	srv := newTestServerWithOptions(t, opts)
+
+	put := func(t *testing.T, args string) (string, map[string]any) {
+		t.Helper()
+		resp, out := doJSON(t, http.MethodPost, srv.URL+"/mcp", nil,
+			`{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"put_knowledge","arguments":`+args+`}}`)
+		if resp.StatusCode != http.StatusOK {
+			t.Fatalf("put_knowledge = %d %s", resp.StatusCode, out)
+		}
+		var payload map[string]any
+		if err := json.Unmarshal([]byte(out), &payload); err != nil {
+			t.Fatalf("body %q: %v", out, err)
+		}
+		if payload["result"] != nil {
+			t.Fatalf("a refused write must not return a result: %v", payload)
+		}
+		failure, ok := payload["error"].(map[string]any)
+		if !ok {
+			t.Fatalf("missing error object: %v", payload)
+		}
+		return out, failure
+	}
+
+	out, failure := put(t, `{"concept_id":"e2e/acl-denied","document":{"type":"Concept","owner":"somebody-else"}}`)
+	if failure["code"] != float64(mcp.CodeForbidden) || failure["message"] != "write denied" {
+		t.Fatalf("ACL denial = %v (%s)", failure, out)
+	}
+	if strings.Contains(out, "store:") {
+		t.Fatalf("ACL denial leaked store text: %s", out)
+	}
+	resp, body := doJSON(t, http.MethodGet, srv.URL+"/v1/knowledge?id=e2e%2Facl-denied", nil, "")
+	if resp.StatusCode != http.StatusNotFound {
+		t.Fatalf("refused write landed: %d %s", resp.StatusCode, body)
+	}
+
+	out, failure = put(t, `{"concept_id":"../escape","document":{"type":"Concept"}}`)
+	if failure["code"] != float64(mcp.CodeInvalidParams) || failure["message"] != "write rejected" {
+		t.Fatalf("bad request = %v (%s)", failure, out)
+	}
+	if strings.Contains(out, "okf:") {
+		t.Fatalf("bad request leaked OKF text: %s", out)
+	}
+}
+
 func TestMCPEventStreamHeartbeatAndClose(t *testing.T) {
 	srv := newTestServer(t)
 	defer srv.Close()

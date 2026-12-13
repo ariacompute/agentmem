@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -76,11 +77,18 @@ func TestHandlerValidationBranches(t *testing.T) {
 	if resp.StatusCode != http.StatusMethodNotAllowed {
 		t.Fatalf("wrong method = %d", resp.StatusCode)
 	}
-	// Put with an owner that is not the authenticated subject.
-	resp, _ = doJSON(t, http.MethodPost, srv.URL+"/v1/knowledge", nil,
+	// Put with an owner that is not the authenticated subject. REST keeps the
+	// single fixed rejection text, so the response never echoes the store rule.
+	resp, body := doJSON(t, http.MethodPost, srv.URL+"/v1/knowledge", nil,
 		`{"concept_id":"x","document":{"type":"Concept","owner":"someone-else"}}`)
 	if resp.StatusCode != http.StatusBadRequest {
 		t.Fatalf("owner mismatch = %d", resp.StatusCode)
+	}
+	if !strings.Contains(body, `"write rejected"`) {
+		t.Fatalf("owner mismatch body = %q", body)
+	}
+	if strings.Contains(body, "store:") {
+		t.Fatalf("owner mismatch leaked store text: %q", body)
 	}
 	// Computation: malformed JSON and an empty concept id both reject.
 	resp, _ = doJSON(t, http.MethodPost, srv.URL+"/v1/computations", nil, `not json`)
