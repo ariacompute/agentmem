@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -11,6 +12,7 @@ import (
 	"agentmem/internal/compute"
 	"agentmem/internal/graph"
 	"agentmem/internal/okf"
+	"agentmem/internal/store"
 )
 
 func toolNames(t *testing.T, server *Server) map[string]map[string]any {
@@ -274,6 +276,16 @@ func TestPutRejectionIsRedacted(t *testing.T) {
 		`{"concept_id":"x","document":{"type":"Concept"}}`)
 	if response.Error == nil || response.Error.Code != CodeInvalidParams || response.Error.Message != "write rejected" {
 		t.Fatalf("put rejection = %+v", response)
+	}
+}
+
+func TestPutAclDenialIsForbidden(t *testing.T) {
+	server, backend := newTestServer(t, Config{Write: true})
+	backend.putErr = fmt.Errorf("%w for this concept", store.ErrForbidden)
+	response := callTool(t, server, fullPrincipal(t), "put_knowledge",
+		`{"concept_id":"x","document":{"type":"Concept"}}`)
+	if response.Error == nil || response.Error.Code != CodeForbidden || response.Error.Message != "write denied" {
+		t.Fatalf("put denial = %+v", response)
 	}
 }
 

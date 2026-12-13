@@ -16,12 +16,13 @@ agentmem 内置一个 MCP（Model Context Protocol）server。同一份协议内
 |---|---|
 | `2025-06-18` | 默认协商值；`outputSchema` + `structuredContent` 正式化；有状态会话 |
 | `2025-03-26` | 同上，无 `outputSchema` 正式语义；有状态会话 |
-| `2024-11-05` | 兼容回退；无会话，`tools/call` 只返回 `content[0].text` |
+| `2024-11-05` | 兼容回退；无会话，结果按该版本的 `content[0].text` 形态消费 |
 
 - `initialize` 回显客户端请求的版本；请求了未知版本时回落到 `2025-06-18`。
 - `MCP-Protocol-Version` 请求头若声明了不支持的版本，直接 `400` + `-32600`，不猜测。
 - 每条成功结果同时给 `structuredContent`（对象）与 `content[0].text`（同一对象的 JSON 字符串），
-  旧客户端只读 `content` 也不会退化。
+  旧客户端只读 `content` 也不会退化。`outputSchema` 与 `structuredContent` 是 `2025-06-18`
+  正式化的字段，但本实现对更早版本同样附上；按旧版解析的客户端忽略这两个字段即可。
 
 ## 2. Streamable HTTP
 
@@ -131,10 +132,10 @@ AGENTMEM_MCP_TOKEN=... agentmem mcp --token-env AGENTMEM_MCP_TOKEN
 | `-32700` | JSON 解析失败 / 单行过大 | `400` |
 | `-32600` | 非法请求（版本不支持、batch 越界） | `400` |
 | `-32601` | 未知方法 / 图已禁用 | `200` |
-| `-32602` | 非法参数 / 未知工具 / 写入被拒 | `200` |
+| `-32602` | 非法参数 / 未知工具 / 参数级写入被拒 | `200` |
 | `-32603` | 内部错误 | `200` |
 | `-32002` | 不存在或不可见（同一句文案） | `200` |
-| `-32003` | 缺 scope | `200` |
+| `-32003` | 缺 scope（`forbidden`）、ACL / owner 拒绝（`write denied`） | `200` |
 | `-32004` | 会话缺失 / 过期 / 容量超限 | `404` / `429` |
 
 所有对外文案都是固定分类字符串；`%T` 等诊断只进服务端日志，不回显正文、SQL、DSN 或令牌。
@@ -185,6 +186,12 @@ agenthub 可以把 `/mcp` 注册成一条 `kind=mcp` 资源，再由它的 A2A �
   `kind_config.mcp.egress_allowlist` 放行该主机名，否则 agenthub 的 SSRF 防护会拒绝私有地址。
 - agenthub 侧用 `auth_scheme: "bearer"` + `credential_env: "AGENTMEM_MCP_TOKEN"` 注入凭据：
   registry 只保存**变量名**，raw token 只存在于 agenthub 进程环境。
+- 注入的令牌必须覆盖两层 scope：`/mcp` 的每个方法先过路由级 `knowledge:read`，调用具体工具
+  再过工具级 scope（只读工具 `knowledge:read`，审计工具 `audit:read`，写工具
+  `knowledge:write` / `graph:write` / `compute:run` / `migrate:run`）。agenthub 的
+  `tool_allowlist` 列出多少工具，`AGENTMEM_AUTH_TOKENS` 里对应摘要的 `scopes` 就要覆盖这些
+  工具的 scope：缺路由级 scope 在进入 `tools/list` 之前就返回 `403 permission denied`，
+  缺工具级 scope 返回 `-32003 forbidden`。
 - agenthub 的请求带 `Accept: application/json`。若客户端同时声明 `text/event-stream`，
   agentmem 会按 Streamable HTTP 规范返回单条 SSE 事件，纯 JSON 客户端将解析不到工具列表。
 - `tools/list` 不需要先 `initialize`：无 `MCP-Protocol-Version` 时按 `2024-11-05` 无状态处理。
@@ -194,7 +201,9 @@ agenthub 可以把 `/mcp` 注册成一条 `kind=mcp` 资源，再由它的 A2A �
 
 - `put_knowledge` 未指定 `visibility` 时沿用 `AGENTMEM_ACL_DEFAULT_VISIBILITY`（默认
   `private`）；未指定 `owner` 时 owner 是**令牌的 subject**。
-- 文档显式携带的 `owner` 必须等于该 subject，否则整次写入被拒绝。
+- 文档显式携带的 `owner` 必须等于该 subject，已存在正文的 owner 不符也同样被拒；这两类
+  ACL 拒绝返回 `-32003 forbidden`（`message: "write denied"`），与缺参数、无法解码等
+  `-32602` 参数错误区分开。
 - `private` 仅 owner 可读，`team` 对任意已认证主体可读，`public` 匿名可读。
 - 若 agenthub 与控制台都需要读写同一批 private 知识，应让两边的令牌使用同一个
   `subject`（例如 `console`）。需要更大范围共享时，在文档中显式写

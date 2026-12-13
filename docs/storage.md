@@ -110,7 +110,7 @@ data/bundle/
 | `team` | subject 非空 |
 | `public` | 放行 |
 
-匿名写入一律拒绝（`store: anonymous write rejected`），覆盖 CLI 路径；覆盖他人已有正文同样被拒（`store: write denied for this concept`）。`acl` 查询走 `(subject, concept_id)` 主键集合式查询，不做逐文档全表扫描。读取失败与权限不足对客户端返回同一个 `404`，不泄露私有文档是否存在。
+匿名写入一律拒绝（`store: anonymous write rejected`），覆盖 CLI 路径；覆盖他人已有正文同样被拒（`store: write denied for this concept`）。这两类 ACL 拒绝都匹配 `store.ErrForbidden`，MCP 传输据此返回 `-32003`，与参数错误区分。`acl` 查询走 `(subject, concept_id)` 主键集合式查询，不做逐文档全表扫描。读取失败与权限不足对客户端返回同一个 `404`，不泄露私有文档是否存在。
 
 ## 离线路径
 

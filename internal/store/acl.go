@@ -2,7 +2,6 @@ package store
 
 import (
 	"errors"
-	"fmt"
 	"strings"
 
 	"agentmem/internal/okf"
@@ -13,6 +12,19 @@ type ACLDefaults struct {
 	Visibility string
 	Owner      string
 }
+
+// ErrForbidden marks a write the ACL or the ownership rule refuses. It is a
+// permission failure, not a malformed request: transports map it to 403 so a
+// caller can tell "not allowed" from "arguments rejected".
+var ErrForbidden = errors.New("store: write denied")
+
+// forbiddenError carries the historical, user-visible rejection text while
+// still matching ErrForbidden, so logs, CLI output and already documented
+// messages keep their wording.
+type forbiddenError struct{ msg string }
+
+func (e *forbiddenError) Error() string { return e.msg }
+func (e *forbiddenError) Unwrap() error { return ErrForbidden }
 
 // ApplyACLDefaults writes visibility/owner into frontmatter as a portable copy.
 // PostgreSQL remains the runtime authority for ACL checks.
@@ -46,7 +58,7 @@ func ApplyACLDefaults(d *okf.Document, def ACLDefaults) error {
 func TrustedACL(d *okf.Document, def ACLDefaults, subject string) error {
 	subject = strings.TrimSpace(subject)
 	if subject == "" {
-		return errors.New("store: anonymous write rejected")
+		return &forbiddenError{msg: "store: anonymous write rejected"}
 	}
 	if d.Visibility() == "" {
 		v := def.Visibility
@@ -66,7 +78,7 @@ func TrustedACL(d *okf.Document, def ACLDefaults, subject string) error {
 		return nil
 	}
 	if !strings.EqualFold(strings.TrimSpace(d.Owner()), subject) {
-		return fmt.Errorf("store: owner does not match the authenticated subject")
+		return &forbiddenError{msg: "store: owner does not match the authenticated subject"}
 	}
 	return nil
 }
@@ -76,14 +88,14 @@ func TrustedACL(d *okf.Document, def ACLDefaults, subject string) error {
 // callers too. Legacy documents without an owner remain writable.
 func AuthorizeUpdate(existing *okf.Document, subject string) error {
 	if strings.TrimSpace(subject) == "" {
-		return errors.New("store: anonymous write rejected")
+		return &forbiddenError{msg: "store: anonymous write rejected"}
 	}
 	if existing == nil {
 		return nil
 	}
 	owner := strings.TrimSpace(existing.Owner())
 	if owner != "" && !strings.EqualFold(owner, subject) {
-		return errors.New("store: write denied for this concept")
+		return &forbiddenError{msg: "store: write denied for this concept"}
 	}
 	return nil
 }

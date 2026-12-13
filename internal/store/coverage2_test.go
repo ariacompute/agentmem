@@ -97,6 +97,31 @@ func TestStoreCov2AuthorizeUpdate(t *testing.T) {
 	}
 }
 
+func TestStoreCov2ForbiddenErrorsMatchTheSentinel(t *testing.T) {
+	mismatch := &okf.Document{Type: "T"}
+	mismatch.SetOwner("bob")
+	owned := &okf.Document{Type: "T"}
+	owned.SetOwner("bob")
+	cases := []struct {
+		name string
+		err  error
+		msg  string
+	}{
+		{"trusted anonymous", TrustedACL(&okf.Document{Type: "T"}, ACLDefaults{}, " "), "store: anonymous write rejected"},
+		{"trusted owner", TrustedACL(mismatch, ACLDefaults{}, "alice"), "store: owner does not match the authenticated subject"},
+		{"update anonymous", AuthorizeUpdate(&okf.Document{Type: "T"}, ""), "store: anonymous write rejected"},
+		{"update owner", AuthorizeUpdate(owned, "alice"), "store: write denied for this concept"},
+	}
+	for _, tc := range cases {
+		if !errors.Is(tc.err, ErrForbidden) {
+			t.Fatalf("%s: %v does not match ErrForbidden", tc.name, tc.err)
+		}
+		if tc.err.Error() != tc.msg {
+			t.Fatalf("%s: message = %q", tc.name, tc.err.Error())
+		}
+	}
+}
+
 func TestStoreCov2PutBranches(t *testing.T) {
 	s, _ := storeFixture2(t)
 	ctx := context.Background()

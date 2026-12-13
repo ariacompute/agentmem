@@ -953,7 +953,8 @@ DELETE /mcp                        -> 204（关闭会话与事件流）
 - 请求体上限 4 MiB，超限 `413 request body is too large`。
 - `GET /mcp` 每 15 秒写一个 `: ping` 注释帧，最长 5 分钟，`DELETE` 或断开会取消。
 - `AGENTMEM_MCP_WRITE=false`（默认）时写工具不出现在 `tools/list`，调用按
-  `-32602 unknown tool` 处理；开启后仍逐个校验 scope，缺 scope 为 `-32003 forbidden`。
+  `-32602 unknown tool` 处理；开启后仍逐个校验 scope，缺 scope 为 `-32003 forbidden`，
+  写入被 ACL / owner 规则拒绝同样为 `-32003`（`write denied`）。
 - 会话表是进程内内存：`AGENTMEM_MCP_SESSION_TTL_MS`（默认 30 分钟）、
   `AGENTMEM_MCP_MAX_SESSIONS`（默认 128）；超容量拒绝新会话，不无界分配。
 
