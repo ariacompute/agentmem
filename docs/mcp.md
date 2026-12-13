@@ -175,3 +175,27 @@ Claude Desktop / Cursor（stdio）：
   令牌只以变量名出现。
 - 客户端「工具列表为空」：确认 `AGENTMEM_MCP_WRITE` 是否符合预期（写工具默认不登记），
   以及令牌是否具备 `knowledge:read`（路由级）与工具级 scope。
+
+## 8. 作为 agenthub 的 MCP 资源被 A2A 调用
+
+agenthub 可以把 `/mcp` 注册成一条 `kind=mcp` 资源，再由它的 A2A 入口代理调用；agent 不需要
+持有 agentmem 令牌。部署要点：
+
+- 资源 URL 写成容器内可解析的地址（例如 `http://agentmem:8080/mcp`），并在
+  `kind_config.mcp.egress_allowlist` 放行该主机名，否则 agenthub 的 SSRF 防护会拒绝私有地址。
+- agenthub 侧用 `auth_scheme: "bearer"` + `credential_env: "AGENTMEM_MCP_TOKEN"` 注入凭据：
+  registry 只保存**变量名**，raw token 只存在于 agenthub 进程环境。
+- agenthub 的请求带 `Accept: application/json`。若客户端同时声明 `text/event-stream`，
+  agentmem 会按 Streamable HTTP 规范返回单条 SSE 事件，纯 JSON 客户端将解析不到工具列表。
+- `tools/list` 不需要先 `initialize`：无 `MCP-Protocol-Version` 时按 `2024-11-05` 无状态处理。
+  带版本头但无 `Mcp-Session-Id` 会被拒绝（404）。
+
+写工具的 ACL 语义：
+
+- `put_knowledge` 未指定 `visibility` 时沿用 `AGENTMEM_ACL_DEFAULT_VISIBILITY`（默认
+  `private`）；未指定 `owner` 时 owner 是**令牌的 subject**。
+- 文档显式携带的 `owner` 必须等于该 subject，否则整次写入被拒绝。
+- `private` 仅 owner 可读，`team` 对任意已认证主体可读，`public` 匿名可读。
+- 若 agenthub 与控制台都需要读写同一批 private 知识，应让两边的令牌使用同一个
+  `subject`（例如 `console`）。需要更大范围共享时，在文档中显式写
+  `visibility: "team"`，或调整 `AGENTMEM_ACL_DEFAULT_VISIBILITY`。
