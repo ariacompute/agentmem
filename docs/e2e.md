@@ -76,7 +76,7 @@ VALUES (1250, '2026-01-15T00:00:00Z', 'booked');
 | HTTP | `H01`–`H89` | 28 条 method+path 全部端到端（写→读→查询→迁移→决策审计→计算→计算审计→概念列表→健康检查）；405、Content-Type、未知字段、trailing data、畸形 JSON、4 MiB 上限、`top_k`/`limit`/必填字段边界；计算 400/422 且不展示 `display_value`；错误脱敏、安全响应头、JSON 404；二进制托管控制台（`H31` 首页 200 + 页面 CSP、`H36` 哈希资源可长期缓存、`H37`/`H38` 未注册 API 与静态路径仍是 JSON 404、`H39` 写方法 405）；`H68` 关闭 `AGENTMEM_CONSOLE_ENABLED` 后首页与资产为 JSON 404、`/healthz` 与 API 不变；`H40`–`H56` 图写入/读回与 MCP 读路径；`H57`–`H59` MCP `tools/call`（检索、单节点、未知工具）；`H60` MCP 超限请求体 413；`H61`–`H64` Streamable HTTP（版本头缺会话 404、会话签发/使用/DELETE、SSE 响应与事件流）；`H65`/`H66` `read_knowledge` 与 concepts/query/schema 只读工具；`H67` 关闭写开关时写工具按未知工具处理且不落盘；`H69`–`H77` MCP 协议错误面（畸形 JSON `-32700`、未知方法 `-32601`、非法请求 `-32600`、版本头拒绝、批处理顺序与 32 条上限、HTTP 方法 405、无会话 GET/DELETE、工具参数 `-32602`）；`H78`/`H79` 审计的 `concept_id` 过滤与空结果；`H80`/`H81` 图读取必填/越界参数、未知子路径/错误方法/非法方向；`H82` 会话容量上限（`AGENTMEM_MCP_MAX_SESSIONS=1`）拒绝新会话、保留活动会话、DELETE 后释放；`H83` System One 兜底传输错误脱敏（`decision.reason` 与 `/v1/decisions` 审计都不含端点 URL）；`H84`–`H88` 备份状态（列表 `counts`/`git_head` 与创建响应一致）/创建/下载与穿越拒绝/上传媒体类型、校验与同名冲突/恢复 dry-run、输入边界与非规范名拒绝（存在与缺失的路径同答 `400`）；`H89` 启用 `AGENTMEM_BACKUP_ENABLED=true` 的档位按配置报告调度策略（`scheduled`/`interval_ms`/`keep`）、首轮间隔未到不产生归档，手动创建后 `status.last` 记录成功与字节数 |
 | 本体 | `T01`–`T06` | 种子 `ontology-schema` 文档被读成类型化 schema（含 snake_case 边定义、无告警）；允许的关系被提交；`computed_from` 反向连接被 422 拒绝且不写正文、拒绝后 `out` 仍为空；`POST /v1/graph/edges` 的越界关系被拒绝且已有声明不变；CLI `graph edge` 报同一句类型错误；`AGENTMEM_GRAPH_ENABLED=false` 时 `/v1/graph`、`/v1/graph/node`、`/mcp` 统一 JSON 404 而 `/healthz`、`/v1/concepts` 正常 |
 | 远程引擎 | `E01`–`E14` | `AGENTMEM_GRAPH_BACKEND=remote` 指向本地回环桩：节点/schema/统计/邻域/最短路/检索/可回答性读取经真实 HTTP 被转发（读到的不是本地索引）；引擎侧只收到 bearer 与令牌派生的 `X-Agentmem-Subject`，主体不进查询串；引擎 500 响应中的 DSN 等细节被边界脱敏为固定错误体；写节点与重建被 422 拒绝且既不触达引擎也不落正文；无令牌、端点主机未进白名单时进程在监听前退出；`validate` 侧缺 URL / 令牌变量名非法的故障关闭 |
-| 安全 | `S01`–`S29` | 7 个 scope 的权限矩阵（正反向）、公开 `/healthz`、401 + `WWW-Authenticate`、未知令牌、`health:read` 不足、全 scope 令牌；请求体与查询串 `subject` 伪造；私有文档 ACL（owner 可读 / 他人统一 404）；`Origin: null`、跨站未授权/白名单放行；405 在鉴权之后；错误体不回显凭据；`S21` 开启鉴权时控制台仍公开可读；`S22`–`S24` MCP 写开关 + 工具级 scope（写入成功、只读令牌被拒且不落盘、缺 `graph:write` 被拒）；`S25` `/mcp` 在分发前先鉴权；`S26`/`S27` REST 图写需要 `graph:write`、reindex 需要 `migrate:run`；`S28` 备份读取需要 `audit:read`、创建与恢复需要 `migrate:run`；`S29` MCP `put_knowledge` 把 ACL/owner 拒绝与其他请求失败分开（`-32003 write denied` vs `-32602 write rejected`，均不落盘、不回显 store/OKF 文本） |
+| 安全 | `S01`–`S33` | 7 个 scope 的权限矩阵（正反向）、公开 `/healthz`、401 + `WWW-Authenticate`、未知令牌、`health:read` 不足、全 scope 令牌；请求体与查询串 `subject` 伪造；私有文档 ACL（owner 可读 / 他人统一 404）；`Origin: null`、跨站未授权/白名单放行；405 在鉴权之后；错误体不回显凭据；`S21` 开启鉴权时控制台仍公开可读；`S22`–`S24` MCP 写开关 + 工具级 scope（写入成功、只读令牌被拒且不落盘、缺 `graph:write` 被拒）；`S25` `/mcp` 在分发前先鉴权；`S26`/`S27` REST 图写需要 `graph:write`、reindex 需要 `migrate:run`；`S28` 备份读取需要 `audit:read`、创建与恢复需要 `migrate:run`；`S29` MCP `put_knowledge` 把 ACL/owner 拒绝与其他请求失败分开（`-32003 write denied` vs `-32602 write rejected`，均不落盘、不回显 store/OKF 文本）；`S30`–`S33` 覆盖 agenthub 连接器式双令牌（同一 subject 共享 private 正文）与全部 18 个 MCP 工具：图写（节点、追加边、重建）、图读（stats、邻域、路径、融合检索、可回答性）及审计/计算（`run_computation`、`list_computations`、`list_decisions`） |
 | 限流 | `R01` | 独立低限额档位，突发请求触发 429 及固定错误体 |
 | 跨进程 | `X01`–`X05` | 服务停止后 CLI 仍能看到 HTTP 写入的概念、路由审计、计算留痕；离线模式快照合法，真实 PG 模式无 fake 快照且 CLI 能从 PG 读回 CLI/HTTP 写入的概念；OKF 正文落盘 |
 | Web | `W01`–`W06` | 自带 CSP、无外链 CDN、API 文档镜像 28 条 method+path、13 语言与 ≥10 个离线测试文件（下限断言，新增测试文件不需改门禁）、`bun test`、`W06` 试调用元数据与 `sessionStorage` 令牌约定 |
@@ -95,6 +95,8 @@ VALUES (1250, '2026-01-15T00:00:00Z', 'booked');
   对外状态与手动备份）、`auth`（多 scoped 令牌）、`rate`（低限额）。CLI 写入放在服务启动前，
   因为离线快照在进程启动时加载一次、退出时写回，运行中并发写入会被覆盖；`T05` 例外，
   它只读已存在的声明并在校验阶段失败，因此放在本体档位停止之后。
+- 脚本启动时清除继承的 `HTTP_PROXY` / `HTTPS_PROXY` / `ALL_PROXY`（含小写）：所有请求只发往
+  `127.0.0.1`，继承代理会让就绪探测和每条 API 调用离开本机甚至超时。
 - `GET /healthz` 同样经过限流器，就绪探测会消耗 token；`rate` 档位用 `burst=5`
   并在就绪后立即连发请求，保证 429 可稳定复现。
 - 断言基准取自实现本身（`internal/handlers`、`internal/config`、`internal/cli`），
@@ -110,8 +112,8 @@ VALUES (1250, '2026-01-15T00:00:00Z', 'booked');
   不产生 `meta.fake.json` 且 CLI 能读回 CLI/HTTP 两侧写入的概念；其余断言原样执行。
 - 用例编号是 `--filter` 与本文矩阵的公开句柄，启动时先扫描脚本自身的 `begin_case`
   字面量；出现重复编号直接以退出码 2 拒绝运行，避免一个编号静默代表两组用例。
-- 全量（含门禁）为 242 条：`PASS=242 FAIL=0 SKIP=0`；`--no-gates` 时为 236 行
-  （`PASS=235` + 一条 `SKIP G00`；`G09`/`G10` 仍执行；未安装 `bun` 时另有 `SKIP W05`）。
+- 全量（含门禁）为 246 条：`PASS=246 FAIL=0 SKIP=0`；`--no-gates` 时为 240 行
+  （`PASS=239` + 一条 `SKIP G00`；`G09`/`G10` 仍执行；未安装 `bun` 时另有 `SKIP W05`）。
 
 ## 排错
 

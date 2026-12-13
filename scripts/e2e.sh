@@ -119,6 +119,10 @@ for _k in $(env | sed -n 's/^\(AGENTMEM_[A-Za-z0-9_]*\)=.*/\1/p'); do
 done
 unset _k
 export GOPROXY=off   # offline throughout: use only the local module cache, never the network
+# Every HTTP request targets 127.0.0.1, so an inherited proxy would send the
+# readiness probe and every API call off-host (and time out). The suite is
+# offline by design: drop them instead of relying on each caller's no_proxy.
+unset HTTP_PROXY HTTPS_PROXY ALL_PROXY http_proxy https_proxy all_proxy
 
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/agentmem-e2e.XXXXXX")" || exit 2
 cp -R "$REPO/testdata/bundle" "$WORK/bundle" || exit 2
@@ -536,6 +540,10 @@ TOK_AUDIT="e2e-audit-$STAMP"
 TOK_COMPUTE="e2e-compute-$STAMP"
 TOK_HEALTH="e2e-health-$STAMP"
 TOK_GRAPH="e2e-graph-$STAMP"
+# A connector token with the console subject and the full scope set, the shape
+# agenthub registers for agentmem: several digests may share one subject, so a
+# private body written through one token is readable through the other.
+TOK_CONNECTOR="e2e-connector-$STAMP"
 
 AUTH_JSON='['
 AUTH_JSON+='{"token_sha256":"'"$(digest "$TOK_ALL")"'","subject":"alice","scopes":["health:read","knowledge:read","knowledge:write","migrate:run","audit:read","compute:run"]},'
@@ -545,7 +553,8 @@ AUTH_JSON+='{"token_sha256":"'"$(digest "$TOK_MIGRATE")"'","subject":"dave","sco
 AUTH_JSON+='{"token_sha256":"'"$(digest "$TOK_AUDIT")"'","subject":"erin","scopes":["audit:read"]},'
 AUTH_JSON+='{"token_sha256":"'"$(digest "$TOK_COMPUTE")"'","subject":"frank","scopes":["compute:run"]},'
 AUTH_JSON+='{"token_sha256":"'"$(digest "$TOK_HEALTH")"'","subject":"grace","scopes":["health:read"]},'
-AUTH_JSON+='{"token_sha256":"'"$(digest "$TOK_GRAPH")"'","subject":"nina","scopes":["graph:write"]}'
+AUTH_JSON+='{"token_sha256":"'"$(digest "$TOK_GRAPH")"'","subject":"nina","scopes":["graph:write"]},'
+AUTH_JSON+='{"token_sha256":"'"$(digest "$TOK_CONNECTOR")"'","subject":"alice","scopes":["health:read","knowledge:read","knowledge:write","migrate:run","audit:read","compute:run","graph:write"]}'
 AUTH_JSON+=']'
 
 PROD_JSON='[{"token_sha256":"'"$(digest "e2e-prod-$STAMP")"'","subject":"prod","scopes":["knowledge:read"]}]'
@@ -2724,6 +2733,7 @@ if start_server auth "$AUTH_ENV" "$PORT_AUTH"; then
   begin_case S22 "MCP write tools follow the switch and the per-tool scope"
   http_req POST /mcp '{"jsonrpc":"2.0","id":31,"method":"tools/list"}' "Authorization: Bearer $TOK_ALL"
   a_status 200
+  a_json_len_min result.tools 18
   has "$(cat "$BODY")" 'put_knowledge' 'write tool list'
   has "$(cat "$BODY")" 'rebuild_graph_index' 'write tool list'
   http_req POST /mcp \
@@ -2822,6 +2832,102 @@ if start_server auth "$AUTH_ENV" "$PORT_AUTH"; then
   a_json_eq error.message 'write rejected'
   a_json_absent result
   a_body_hasnt 'okf:'
+  end_case
+
+  begin_case S30 "a connector token with the same subject shares private knowledge"
+  http_req POST /mcp \
+    '{"jsonrpc":"2.0","id":37,"method":"tools/call","params":{"name":"put_knowledge","arguments":{"concept_id":"e2e/mcp-shared","document":{"type":"Concept","title":"Shared","visibility":"private"}}}}' \
+    "Authorization: Bearer $TOK_ALL"
+  a_status 200
+  a_json_eq result.structuredContent.concept_id e2e/mcp-shared
+  http_req POST /mcp \
+    '{"jsonrpc":"2.0","id":38,"method":"tools/call","params":{"name":"read_knowledge","arguments":{"concept_id":"e2e/mcp-shared"}}}' \
+    "Authorization: Bearer $TOK_CONNECTOR"
+  a_status 200
+  a_json_eq result.structuredContent.title Shared
+  a_json_eq result.structuredContent.visibility private
+  http_req POST /mcp \
+    '{"jsonrpc":"2.0","id":39,"method":"tools/call","params":{"name":"read_knowledge","arguments":{"concept_id":"e2e/mcp-shared"}}}' \
+    "Authorization: Bearer $TOK_READ"
+  a_status 200
+  a_json_eq error.code -32002
+  a_json_eq error.message 'document not found or access denied'
+  end_case
+
+  begin_case S31 "MCP graph write tools declare nodes, append an edge and rebuild the index"
+  http_req POST /mcp \
+    '{"jsonrpc":"2.0","id":40,"method":"tools/call","params":{"name":"put_graph_node","arguments":{"concept_id":"e2e/mcp-hub-a","node_type":"metric","label":"Hub A"}}}' \
+    "Authorization: Bearer $TOK_CONNECTOR"
+  a_status 200
+  a_json_eq result.structuredContent.concept_id e2e/mcp-hub-a
+  http_req POST /mcp \
+    '{"jsonrpc":"2.0","id":41,"method":"tools/call","params":{"name":"put_graph_node","arguments":{"concept_id":"e2e/mcp-hub-b","node_type":"table","label":"Hub B"}}}' \
+    "Authorization: Bearer $TOK_CONNECTOR"
+  a_status 200
+  a_json_eq result.structuredContent.concept_id e2e/mcp-hub-b
+  http_req POST /mcp \
+    '{"jsonrpc":"2.0","id":42,"method":"tools/call","params":{"name":"append_graph_edge","arguments":{"concept_id":"e2e/mcp-hub-a","edges":[{"to":"e2e/mcp-hub-b","type":"computed_from","evidence":"e2e"}]}}}' \
+    "Authorization: Bearer $TOK_CONNECTOR"
+  a_status 200
+  a_json_eq result.structuredContent.concept_id e2e/mcp-hub-a
+  http_req POST /mcp \
+    '{"jsonrpc":"2.0","id":43,"method":"tools/call","params":{"name":"rebuild_graph_index","arguments":{}}}' \
+    "Authorization: Bearer $TOK_CONNECTOR"
+  a_status 200
+  a_json_has result.structuredContent.nodes
+  a_json_has result.structuredContent.edges
+  end_case
+
+  begin_case S32 "MCP graph read tools cover stats, neighbourhoods, paths, retrieval and answerability"
+  http_req POST /mcp \
+    '{"jsonrpc":"2.0","id":44,"method":"tools/call","params":{"name":"graph_stats","arguments":{}}}' \
+    "Authorization: Bearer $TOK_CONNECTOR"
+  a_status 200
+  a_json_has result.structuredContent.nodes
+  a_json_has result.structuredContent.node_types
+  http_req POST /mcp \
+    '{"jsonrpc":"2.0","id":45,"method":"tools/call","params":{"name":"neighbors","arguments":{"concept_id":"e2e/mcp-hub-a","depth":1,"direction":"out"}}}' \
+    "Authorization: Bearer $TOK_CONNECTOR"
+  a_status 200
+  a_json_eq result.structuredContent.root e2e/mcp-hub-a
+  a_json_eq result.structuredContent.depths.e2e/mcp-hub-b 1
+  http_req POST /mcp \
+    '{"jsonrpc":"2.0","id":46,"method":"tools/call","params":{"name":"path","arguments":{"from":"e2e/mcp-hub-a","to":"e2e/mcp-hub-b","max_depth":3}}}' \
+    "Authorization: Bearer $TOK_CONNECTOR"
+  a_status 200
+  a_json_eq result.structuredContent.found true
+  a_json_eq result.structuredContent.from e2e/mcp-hub-a
+  http_req POST /mcp \
+    '{"jsonrpc":"2.0","id":47,"method":"tools/call","params":{"name":"graph_retrieve","arguments":{"query":"hub","top_k":5}}}' \
+    "Authorization: Bearer $TOK_CONNECTOR"
+  a_status 200
+  a_json_eq result.structuredContent.query hub
+  a_json_has result.structuredContent.hits
+  http_req POST /mcp \
+    '{"jsonrpc":"2.0","id":48,"method":"tools/call","params":{"name":"check_answerable","arguments":{"question":"hub a"}}}' \
+    "Authorization: Bearer $TOK_CONNECTOR"
+  a_status 200
+  a_json_eq result.structuredContent.question 'hub a'
+  a_json_has result.structuredContent.verdict
+  end_case
+
+  begin_case S33 "MCP audit tools read decisions and computation verdicts"
+  http_req POST /mcp \
+    '{"jsonrpc":"2.0","id":49,"method":"tools/call","params":{"name":"run_computation","arguments":{"concept_id":"computations/revenue-postgres","parameters":{"year":2026}}}}' \
+    "Authorization: Bearer $TOK_CONNECTOR"
+  a_status 200
+  a_json_eq result.structuredContent.concept_id computations/revenue-postgres
+  a_json_eq result.structuredContent.display_allowed true
+  http_req POST /mcp \
+    '{"jsonrpc":"2.0","id":50,"method":"tools/call","params":{"name":"list_computations","arguments":{"concept_id":"computations/revenue-postgres","limit":10}}}' \
+    "Authorization: Bearer $TOK_CONNECTOR"
+  a_status 200
+  a_json_len_min result.structuredContent.computations 1
+  http_req POST /mcp \
+    '{"jsonrpc":"2.0","id":51,"method":"tools/call","params":{"name":"list_decisions","arguments":{"concept_id":"e2e/mcp-shared","limit":10}}}' \
+    "Authorization: Bearer $TOK_CONNECTOR"
+  a_status 200
+  a_json_len_min result.structuredContent.decisions 1
   end_case
 else
   fail_case S00 "auth case group" "service failed to start: $(head -c 200 "$WORK/serve-auth.log" | tr '\n' ' ')"

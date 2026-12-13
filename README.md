@@ -685,7 +685,7 @@ make e2e E2E_ARGS='--no-gates'         # skip go vet / go test / go build / make
                                        #   still proves the coverage gate rejects a 50%
                                        #   profile and that make cover is wired into make and CI
 ./scripts/e2e.sh --filter '^H' --keep  # HTTP cases only; keep the temp workspace
-# Optional: run the same 242 cases against a caller-provisioned PostgreSQL database.
+# Optional: run the same 246 cases against a caller-provisioned PostgreSQL database.
 E2E_PG_DSN='postgres://user:pass@127.0.0.1:5432/agentmem_e2e?sslmode=prefer' make e2e
 ```
 

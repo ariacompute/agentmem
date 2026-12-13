@@ -685,7 +685,7 @@ make e2e E2E_ARGS='--no-gates'         # 跳过 go vet / go test / go build / ma
                                        #   仍会验证覆盖率门禁会拒绝 50% 的 profile，
                                        #   且 make cover 仍接在 Makefile 与 CI 上
 ./scripts/e2e.sh --filter '^H' --keep  # 只报告 HTTP 组；保留临时目录
-# 可选：用调用方准备好的 PostgreSQL 库跑同一套 242 条用例。
+# 可选：用调用方准备好的 PostgreSQL 库跑同一套 246 条用例。
 E2E_PG_DSN='postgres://user:pass@127.0.0.1:5432/agentmem_e2e?sslmode=prefer' make e2e
 ```
 
