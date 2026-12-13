@@ -542,11 +542,13 @@ func (s *Server) addWriteTools() {
 			res, err := s.backend.Put(ctx, subject, in.ConceptID, doc)
 			if err != nil {
 				// An ACL or ownership refusal is a permission problem, not a
-				// malformed request, so a caller can tell the two apart. Every
-				// other failure stays an invalid-request rejection: no store
-				// text reaches the client.
+				// malformed request, so a caller can tell the two apart. It
+				// also gets its own code, apart from CodeForbidden, because a
+				// missing scope and a document the caller may not write need
+				// different remedies. Every other failure stays an
+				// invalid-request rejection: no store text reaches the client.
 				if errors.Is(err, store.ErrForbidden) {
-					return nil, &domainError{code: CodeForbidden, msg: "write denied"}
+					return nil, &domainError{code: CodeWriteDenied, msg: "write denied"}
 				}
 				return nil, invalid("write rejected")
 			}

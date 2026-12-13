@@ -71,6 +71,7 @@ export class FakeNode {
 
   setAttribute(name, value) {
     this.attributes[name] = String(value)
+    if (name === 'class') this._classes = new Set(String(value).split(/\s+/).filter(Boolean))
     if (name === 'id' && this._registry) this._registry.set(String(value), this)
   }
 
@@ -225,6 +226,11 @@ export function installDom(options = {}) {
   const documentStub = {
     documentElement: html,
     createElement: (tag) => new FakeNode(tag, registry),
+    createElementNS: (namespace, tag) => {
+      const node = new FakeNode(tag, registry)
+      node.namespaceURI = String(namespace)
+      return node
+    },
     createTextNode: (text) => {
       const node = new FakeNode('#text', registry)
       node._text = String(text)

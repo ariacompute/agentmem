@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"errors"
+	"log/slog"
 	"mime"
 	"net/http"
 	"os"
@@ -37,6 +38,13 @@ func backupFailure(w http.ResponseWriter, class string, err error) {
 		writeError(w, http.StatusBadRequest, "backup request rejected")
 	case errors.Is(err, os.ErrNotExist):
 		writeError(w, http.StatusNotFound, "archive not found")
+	case errors.Is(err, backup.ErrNameExhausted):
+		// A bounded name search ran out: the directory or the clock is not what
+		// this process expects. The answer stays a fixed string (no paths, no
+		// timestamps) but names the cause, so an operator does not have to
+		// guess from a bare "internal error".
+		slog.Warn("request failed", "class", class, "error_type", "backup.ErrNameExhausted")
+		writeError(w, http.StatusInternalServerError, "no free archive name in the backup directory")
 	default:
 		serverError(w, class, err)
 	}

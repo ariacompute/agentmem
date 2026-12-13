@@ -226,13 +226,16 @@ describe('api-content endpoints', () => {
   })
 
   it('documents MCP write tools and the refusal codes that separate ACL from bad input', () => {
-    // docs/mcp.md section 5: -32003 write denied is a permission refusal,
-    // -32602 write rejected is a malformed request, -32002 is invisible.
+    // docs/mcp.md section 5: -32005 write denied is an ACL/owner refusal,
+    // -32003 forbidden is a missing tool scope, -32602 write rejected is a
+    // malformed request, -32002 is invisible. Different codes, never a message
+    // match, so a client can branch on the number alone.
     const samples = errorLines.map((line) => JSON.parse(line).error)
-    assert.ok(samples.some((e) => e.code === -32003 && e.message === 'write denied'))
+    assert.ok(samples.some((e) => e.code === -32005 && e.message === 'write denied'))
     assert.ok(samples.some((e) => e.code === -32602 && e.message === 'write rejected'))
     assert.ok(samples.some((e) => e.code === -32002 && e.message === 'document not found or access denied'))
-    assert.ok(graphLines.some((line) => line.includes('write denied')))
+    assert.ok(graphLines.some((line) => line.includes('-32003 forbidden')))
+    assert.ok(graphLines.some((line) => line.includes('-32005 write denied')))
     assert.ok(graphLines.some((line) => line.includes('write rejected')))
     // The write tools exist behind AGENTMEM_MCP_WRITE, so the transport is not
     // read-only and the neighbours depth follows AGENTMEM_GRAPH_MAX_DEPTH.

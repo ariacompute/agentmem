@@ -15,8 +15,9 @@ type ACLDefaults struct {
 
 // ErrForbidden marks a write the ACL or the ownership rule refuses. It is a
 // permission failure, not a malformed request: the MCP transport maps it to
-// -32003 "write denied", so a connector can tell "not allowed" from "arguments
-// rejected". REST keeps its single documented 400 "write rejected" answer.
+// -32005 "write denied", so a connector can tell "not allowed" from "arguments
+// rejected" and from a missing scope (-32003 "forbidden"). REST keeps its
+// single documented 400 "write rejected" answer.
 var ErrForbidden = errors.New("store: write denied")
 
 // forbiddenError carries the historical, user-visible rejection text while

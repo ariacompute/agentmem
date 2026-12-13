@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, it } from 'node:test'
@@ -8,6 +8,17 @@ import { describe, it } from 'node:test'
 const WEB = fileURLToPath(new URL('../', import.meta.url))
 const INDEX = join(WEB, 'index.html')
 const html = readFileSync(INDEX, 'utf8')
+
+/** Every console source file, recursively. */
+function sourceFiles(dir) {
+  const out = []
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const path = join(dir, entry.name)
+    if (entry.isDirectory()) out.push(...sourceFiles(path))
+    else if (/\.(m?js|css|html)$/.test(entry.name)) out.push(path)
+  }
+  return out
+}
 
 /**
  * The page travels inside the document as a meta element, which is what a
@@ -97,5 +108,20 @@ describe('content security policy', () => {
   it('names the console AgentMem in the document title and description', () => {
     assert.match(html, /<title>AgentMem<\/title>/)
     assert.match(html, /content="AgentMem status console and HTTP API documentation\."/)
+  })
+})
+
+// `requirements.md` §8 states the invariant; this scan is what makes it
+// machine-checked instead of a comment that can rot. The brand badge used to be
+// the one exception, and it was the reason the claim went false.
+describe('console rendering', () => {
+  it('builds every node through the DOM and never parses markup', () => {
+    const files = sourceFiles(join(WEB, 'src'))
+    assert.ok(files.length > 10, `expected console sources, found ${files.length}`)
+    const sink = /innerHTML|outerHTML|insertAdjacentHTML|document\s*\.\s*write\b/
+    const offenders = files
+      .filter((path) => sink.test(readFileSync(path, 'utf8')))
+      .map((path) => path.slice(WEB.length))
+    assert.deepEqual(offenders, [], 'web/src must render with textContent and DOM nodes only')
   })
 })

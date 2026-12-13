@@ -71,7 +71,17 @@ class FakeElement {
 
   setAttribute(name, value) {
     this.attributes[name] = String(value)
+    if (name === 'class') {
+      this._classes = new Set(String(value).split(/\s+/).filter(Boolean))
+      this._syncClassName()
+    }
     if (name === 'id') ids.set(String(value), this)
+  }
+
+  getAttribute(name) {
+    return Object.prototype.hasOwnProperty.call(this.attributes, name)
+      ? this.attributes[name]
+      : null
   }
 
   appendChild(node) {
@@ -141,6 +151,14 @@ function findByAttr(root, name, value) {
   return descendants(root).find((node) => node.attributes[name] === value)
 }
 
+function findByClass(root, className) {
+  return descendants(root).find((node) => node._classes.has(className))
+}
+
+function findAll(root, predicate) {
+  return descendants(root).filter(predicate)
+}
+
 const html = new FakeElement('html')
 const app = new FakeElement('div')
 app.id = 'app'
@@ -149,6 +167,11 @@ const storage = new Map()
 globalThis.document = {
   documentElement: html,
   createElement: (tag) => new FakeElement(tag),
+  createElementNS: (namespace, tag) => {
+    const node = new FakeElement(tag)
+    node.namespaceURI = String(namespace)
+    return node
+  },
   createTextNode: (text) => {
     const node = new FakeElement('#text')
     node._text = String(text)
@@ -289,9 +312,23 @@ describe('console shell', () => {
     assert.equal(html.dataset.theme, 'dark')
     const mark = descendants(app).find((node) => node._classes.has('brand-mark'))
     assert.ok(mark, 'the Aria Compute brand mark is missing')
-    assert.match(mark.innerHTML, /viewBox="1 1 62 62"/)
-    assert.match(mark.innerHTML, /M12 53 23 11/)
-    assert.match(mark.innerHTML, /aria-hidden="true"/)
+    // The mark is assembled from SVG nodes, not parsed markup: assert on the
+    // tree and its attributes so a regression to string parsing fails here.
+    const glyph = findByClass(mark, 'brand-glyph')
+    assert.ok(glyph, 'the brand glyph is missing')
+    assert.equal(glyph.tagName, 'SVG')
+    assert.equal(glyph.namespaceURI, 'http://www.w3.org/2000/svg')
+    assert.equal(glyph.getAttribute('viewBox'), '1 1 62 62')
+    assert.equal(glyph.getAttribute('aria-hidden'), 'true')
+    assert.equal(glyph.getAttribute('width'), '28')
+    assert.equal(findByClass(glyph, 'brand-badge-bg').getAttribute('rx'), '18')
+    const inks = findByClass(glyph, 'brand-badge-fg')
+    assert.equal(inks.getAttribute('fill'), 'none')
+    assert.deepEqual(
+      findAll(glyph, (node) => node.tagName === 'PATH').map((node) => node.getAttribute('d')),
+      ['M12 53 23 11', 'M51 54V27'],
+    )
+    assert.equal(findAll(glyph, (node) => node.tagName === 'CIRCLE')[0].getAttribute('r'), '11')
     assert.equal(
       descendants(app).find((node) => node._classes.has('brand-name'))?.textContent,
       'AgentMem',

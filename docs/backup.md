@@ -80,11 +80,13 @@ agentmem verify-backup --in FILE
   `git_head` 为空、`manifest_unreadable=true`，并记一条只含错误类型的告警——列表与
   `--keep` 裁剪继续可用，控制台在 Bodies 列显示「不可读」而不是 0。
 - 1000 个连续毫秒都被占用意味着时钟或目录不是进程预期的状态，属内部/环境异常而非冲突，
-  创建返回 `500 internal error`（`backup.ErrNameExhausted`）。
+  创建返回 `500 no free archive name in the backup directory`（`backup.ErrNameExhausted`）。
+  该 500 用一句固定文案点明原因，不回显路径、时间戳或 store 文本。
 - 错误正文固定：`400 backup request rejected` / `400 name must be a canonical archive name` /
   `404 archive not found` / `409 backup is busy or the archive already exists` /
   `413 archive exceeds the upload or extraction limit` / `415 Content-Type must be application/gzip` /
-  `500 internal error`。日志只记 `class` 与错误类型，不回显路径或归档内容。
+  `500 internal error` / `500 no free archive name in the backup directory`。日志只记 `class`
+  与错误类型，不回显路径或归档内容。
 
 控制台的 **Backup** 视图（`?view=backup`）消费同一组端点：状态卡、归档表与下载、
 立即备份、文件上传，以及带二次确认的恢复表单与报告。令牌只经 `Authorization` 发送；

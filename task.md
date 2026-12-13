@@ -291,6 +291,35 @@
 - [x] 运行期：`/healthz` 返回 `version` / `commit`，`status-loader` 截取前 7 位生成 `build`，页脚左下角在无标记时隐藏；API 文档样例与中英 README、`requirements.md` §8 同步。
 - [x] 测试：新增 config 打戳守卫、service/handler 健康字段断言、loader 的正常 / 缺 commit / health 失败分支与 shell 页脚渲染断言；`go test ./...`、`make cover`（29 包 **8973/8973** 语句 100%）、`go vet ./...`、`cd web && bun test`（**162** 条，行与函数 100%）、`bun run build` 与 `make build`（戳出 `v1.5.0@cd9a8b9`）全绿。
 
+## 阶段 27 · 备份排他发布与 manifest 缓存（v10 评估轮）
+
+- [x] 发布：`internal/backup` 新增 `publishArchive`——先写临时文件，再用硬链接抢占最终名（原子、`EEXIST` 即冲突），同名归档绝不覆盖；不支持硬链接的文件系统回退到 stat 守卫的 rename，文档写明该回退无法闭合竞态。
+- [x] 列表：`GET /v1/backup` 的每条归档按「名称 + 大小 + mtime」缓存 manifest，轮询不再反复打开 gzip；manifest 读不出来时该条 `manifest_unreadable=true`、计数为 0、`git_head` 为空，列表与 `--keep` 裁剪继续可用，控制台显示「不可读」而不是 0。
+- [x] 契约：冲突仍是 `409 backup is busy or the archive already exists`；`uploads` 仍是 `application/gzip` + 4 GiB 上限并校验后发布。
+- [x] 文档：中英 README、`docs/backup.md`、`docs/api.md` §10、控制台 API 参考（`web/src/lib/api-content.js`）与 `requirements.md` 同步。
+- [x] 验收：`go vet ./...`、`make cover`（29 包 **9008/9008** 语句 100%）、`make e2e`（**241/241**）、`cd web && bun test`（**191** 条 / 23 文件，行与函数 100%）、`bun run build` 与 `make validate` / `make check-boundaries` / `make check-trust-store` 全绿。
+
+## 阶段 28 · MCP 拒绝语义与 agenthub 连接器（v11 评估轮，发布 v1.6.0）
+
+- [x] store 哨兵：`internal/store/acl.go` 新增 `store.ErrForbidden` 与 `forbiddenError` 包装器——`errors.Is` 可判定，同时用户可见文案（`store: anonymous write rejected` / `store: write denied for this concept`）、CLI 输出与 REST 契约一字未改。
+- [x] MCP 映射：`put_knowledge` 把 ACL / owner 拒绝从参数错误里分出来（当时两者共用 `-32003`，文案分别为 `write denied` / `write rejected`），且拒绝不落盘、不回显 store/OKF 文本。
+- [x] e2e：`S29` 覆盖拒绝语义，`S30`–`S33` 用「同 subject 双令牌」覆盖全部 18 个 MCP 工具（图写、图读、审计与计算）；脚本启动时清除继承的 `HTTP_PROXY` / `HTTPS_PROXY` / `ALL_PROXY`（含小写），避免代理把就绪探测与 API 调用带离本机。
+- [x] 跨仓：`docs/mcp.md` §8 给出 agenthub 连接器的完整部署要点（`auth_scheme: "bearer"`、`credential_env`、`tool_allowlist`、`egress_allowlist`），字段逐一与 agenthub 的 `MCPConfig` 核对存在。
+- [x] 文档：控制台 API 参考同步 MCP 写工具与 `/healthz`，前端 pin 断言三个错误码在 13 种语言的文案表里都存在；`releasenotes.md` / `_cn` / `_emoji` 三件套对齐当前基线。
+- [x] 验收：`make cover`（29 包 **9012/9012**）、`make e2e`（**246/246**）、`./scripts/e2e.sh --no-gates`（**239/240**）、`cd web && bun test`（**192** 条 / 23 文件）与 `bun run build`（dist 逐字节一致）全绿。
+
+## 阶段 29 · 拒绝码分离与不变量收口（v12 评估轮）
+
+目标：关闭 `agentmem-completeness-assessment-v11.md` 的 v10 P1/P2 与 v11 P1–P4，不动 v9 N1（`.env.example` 认证姿态）与其余跨轮项。
+
+- [x] v11 P4：ACL / owner 拒绝改用独立 JSON-RPC 码 `-32005 write denied`（`mcp.CodeWriteDenied`），`-32003` 只表示缺 scope。客户端按 `code` 分支即可，不必解析 `message`；`docs/mcp.md` §5/§7、`docs/api.md` §11、`docs/storage.md`、`requirements.md` 与三份发布说明同步，`S29` 与前端样例改断言 `-32005`。
+- [x] v10 P1：控制台品牌标记改由 `createElementNS` 逐节点组装（`web/src/lib/dom.js` 的 `svgEl`，SVG 的 class 走 `setAttribute`），`web/src/` 真的不含 innerHTML 一类解析入口；`requirements.md` §8 的口径与实现一致，并新增 `web/tests/security.test.mjs` 对 `web/src/**` 的源码扫描守卫，shell 测试改为断言 SVG 树与属性。
+- [x] v10 P2：`backup.ErrNameExhausted` 不再落到裸 `500 internal error`，而是固定文案 `500 no free archive name in the backup directory`；日志仍只记 class 与错误类型，正文不含路径与时间戳。`docs/api.md` §10.2、`docs/backup.md` 同步。
+- [x] v11 P1：`.env.example` 的 agenthub 注释从「第二条条目是…」改为祈使句「若要接 agenthub 连接器，请向数组追加第二条…」，与模板里实际只有一条条目的事实对齐。
+- [x] v11 P2：`docs/testing.md` 的 web 用例数从 191 改为实测值 **193**（23 个 spec 不变），并注明改动 `web/tests/**` 后要同步。
+- [x] v11 P3：补回 v10 / v11 两轮的本文件阶段条目（阶段 27 / 28），并记录本轮（阶段 29）。
+- [x] 验收：`go vet ./...`、`go test ./...`、`make cover`（29 包 100%）、`make e2e`（**246/246**）、`cd web && bun test`（**193** 条 / 23 文件，行与函数 100%）、`bun run build`（dist 与源码一致）、`make validate`、`make check-boundaries`、`make check-trust-store`、`bun run audit` 全绿。
+
 ## 验收
 
 ```bash

@@ -284,7 +284,7 @@ func TestPutAclDenialIsForbidden(t *testing.T) {
 	backend.putErr = fmt.Errorf("%w for this concept", store.ErrForbidden)
 	response := callTool(t, server, fullPrincipal(t), "put_knowledge",
 		`{"concept_id":"x","document":{"type":"Concept"}}`)
-	if response.Error == nil || response.Error.Code != CodeForbidden || response.Error.Message != "write denied" {
+	if response.Error == nil || response.Error.Code != CodeWriteDenied || response.Error.Message != "write denied" {
 		t.Fatalf("put denial = %+v", response)
 	}
 }

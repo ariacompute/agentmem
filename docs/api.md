@@ -196,6 +196,7 @@ scope，见 [mcp.md](./mcp.md)。
 | `422` | 计算未验证通过或 runtime 未配置 | 计算 envelope（无 `display_value`） |
 | `429` | 超出每客户端令牌桶 | `rate limit exceeded` |
 | `500` | 未预期的内部故障、panic | `internal error` |
+| `500` | 归档名搜索窗口内没有空闲毫秒 | `no free archive name in the backup directory` |
 | `502` | 计算执行器故障 | `computation rejected`（附 `envelope`） |
 
 `405` 默认**不带** `Allow` 头，唯一例外是 `/mcp`（`Allow: GET, POST, DELETE`）。
@@ -856,7 +857,8 @@ scope，见 [mcp.md](./mcp.md)。
 单飞槽被占用、同名归档已存在（创建与上传都会以硬链接排他发布，绝不覆盖）或目标毫秒
 已被另一进程占用为 `409 backup is busy or the archive already exists`；
 元数据存储不支持备份（未实现 `meta.BackupStore`）为 `400 backup request rejected`；
-1000 个连续毫秒都被占用属内部/环境异常，返回 `500 internal error`。
+1000 个连续毫秒都被占用属内部/环境异常，返回
+`500 no free archive name in the backup directory`（仍是固定文案，不含路径与时间戳）。
 该请求解除服务端写超时，归档再大也不会被 30s 截断。
 
 ### 10.3 `GET /v1/backup/archive?name=`
@@ -954,7 +956,7 @@ DELETE /mcp                        -> 204（关闭会话与事件流）
 - `GET /mcp` 每 15 秒写一个 `: ping` 注释帧，最长 5 分钟，`DELETE` 或断开会取消。
 - `AGENTMEM_MCP_WRITE=false`（默认）时写工具不出现在 `tools/list`，调用按
   `-32602 unknown tool` 处理；开启后仍逐个校验 scope，缺 scope 为 `-32003 forbidden`，
-  写入被 ACL / owner 规则拒绝同样为 `-32003`（`write denied`）。
+  写入被 ACL / owner 规则拒绝为 `-32005`（`write denied`），两者按 `code` 即可区分。
 - 会话表是进程内内存：`AGENTMEM_MCP_SESSION_TTL_MS`（默认 30 分钟）、
   `AGENTMEM_MCP_MAX_SESSIONS`（默认 128）；超容量拒绝新会话，不无界分配。
 

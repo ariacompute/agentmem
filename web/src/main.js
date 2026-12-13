@@ -4,7 +4,7 @@
 import { LANGUAGES } from './lib/languages.js'
 import { getLang, initLang, mirrorHtml, onLangChange, setLang, t } from './lib/i18n.js'
 import { getTheme, initTheme, onThemeChange, toggleTheme } from './lib/theme.js'
-import { button, chip, el } from './lib/dom.js'
+import { button, chip, el, svgEl } from './lib/dom.js'
 import { readToken } from './lib/api-try.js'
 import { describeFailure, networkFailure } from './lib/api-errors.js'
 import {
@@ -59,15 +59,35 @@ let view = VIEWS.includes(initialView) ? initialView : 'status'
 let langMenuOpen = false
 
 // The Aria Compute badge shared with agenthub: a rounded-square mark whose two
-// inks come from the theme tokens, so it costs no separate image request.
-const BRAND_MARK = `<svg class="brand-glyph" viewBox="1 1 62 62" width="28" height="28" aria-hidden="true" focusable="false">
-  <rect class="brand-badge-bg" x="1" y="1" width="62" height="62" rx="18" />
-  <g class="brand-badge-fg" fill="none" stroke-linecap="round" stroke-linejoin="round">
-    <path d="M12 53 23 11" stroke-width="8" />
-    <circle cx="41" cy="37" r="11" stroke-width="6" />
-    <path d="M51 54V27" stroke-width="6" />
-  </g>
-</svg>`
+// inks come from the theme tokens, so it costs no separate image request. It is
+// assembled from SVG nodes instead of parsed markup, so the console keeps a
+// single rendering path: `textContent` plus `createElement` / `createElementNS`.
+function brandMark() {
+  const mark = el('span', 'brand-mark')
+  const glyph = svgEl('svg', {
+    class: 'brand-glyph',
+    viewBox: '1 1 62 62',
+    width: '28',
+    height: '28',
+    'aria-hidden': 'true',
+    focusable: 'false',
+  })
+  glyph.appendChild(
+    svgEl('rect', { class: 'brand-badge-bg', x: '1', y: '1', width: '62', height: '62', rx: '18' }),
+  )
+  const inks = svgEl('g', {
+    class: 'brand-badge-fg',
+    fill: 'none',
+    'stroke-linecap': 'round',
+    'stroke-linejoin': 'round',
+  })
+  inks.appendChild(svgEl('path', { d: 'M12 53 23 11', 'stroke-width': '8' }))
+  inks.appendChild(svgEl('circle', { cx: '41', cy: '37', r: '11', 'stroke-width': '6' }))
+  inks.appendChild(svgEl('path', { d: 'M51 54V27', 'stroke-width': '6' }))
+  glyph.appendChild(inks)
+  mark.appendChild(glyph)
+  return mark
+}
 
 function buildLangSwitcher() {
   const wrap = el('div', 'lang')
@@ -118,9 +138,7 @@ function buildTopbar() {
   const inner = el('div', 'topbar-inner')
 
   const brand = el('div', 'brand')
-  const mark = el('span', 'brand-mark')
-  mark.innerHTML = BRAND_MARK
-  brand.appendChild(mark)
+  brand.appendChild(brandMark())
   brand.appendChild(el('span', 'brand-name', 'AgentMem'))
   inner.appendChild(brand)
 

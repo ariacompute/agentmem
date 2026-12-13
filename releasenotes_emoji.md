@@ -73,8 +73,8 @@
   首尾错配是 `422`，未知类型和断链只告警；读侧提供邻域、最短路径、RRF 融合与缺口报告。
 - 🧭 **智能路由**：`R1`–`R7` 规则优先，AFM-D System One 兜底，超时/错误一律回落 OKF。
 - 🤖 **MCP server**：13 个只读工具常驻；5 个写工具仅在 `AGENTMEM_MCP_WRITE=true`
-  时登记并逐个校验 scope，越权写入不产生 Git 提交；ACL/owner 拒绝与参数错误分别
-  返回 `-32003`（`write denied`）与 `-32602`（`write rejected` / `graph request rejected`）。
+  时登记并逐个校验 scope，越权写入不产生 Git 提交；缺 scope 返回 `-32003`（`forbidden`），
+  ACL/owner 拒绝返回 `-32005`（`write denied`），参数错误返回 `-32602`（`write rejected` / `graph request rejected`）。
 - 🌐 **Web 控制台（编入二进制）**：状态页、交互式 API 文档、图谱视图与备份视图；
   页脚显示 `tag@commit` 构建标记，图谱/备份加载失败给出所需 scope 与按序的修复步骤；
   `AGENTMEM_CONSOLE_ENABLED=false` 可在不重编译的前提下切成纯 API 部署。
@@ -94,7 +94,7 @@
 - 🧪 **离线可测性**：外部依赖全部收敛到可注入接缝；每个包语句覆盖率 100%，
   由 `make cover` 强制，PostgreSQL 层用 `sqlmock` 离线覆盖。
 - 🖥️ **用户视角验收**：`make e2e` 编译真实二进制，用 `curl` 与 CLI 子进程跑 246 条
-  黑盒检查，覆盖 16 条命令、28 条路由、18 个 MCP 工具与 `-32003` / `-32602` 的拒绝区分；
+  黑盒检查，覆盖 16 条命令、28 条路由、18 个 MCP 工具与 `-32005` / `-32602` 的拒绝区分；
   默认离线，可用 `E2E_PG_DSN` 改连真实 PostgreSQL。
 - ⏱️ **真实 Postgres 持续验证**：`postgres-integration` 每日定时并保留手动派发，
   在临时 pgvector 容器上验证 GORM、迁移、`computation_runs` 与向量 `Scanner/Valuer`。

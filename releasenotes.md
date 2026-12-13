@@ -55,11 +55,11 @@ and a rule-first smart router.
   surface (graph, `query`, `read_knowledge`, audit lists); five write tools are
   registered only with `AGENTMEM_MCP_WRITE=true` and each call is checked
   against its own scope before reaching `service`, so a forbidden write never
-  creates a Git commit. A refused write stays classified: a missing scope or an
-  ACL/owner refusal answers `-32003` (`forbidden` / `write denied`), while
-  malformed arguments answer `-32602` (`write rejected` or
-  `graph request rejected`), so a client can tell a permission problem from a
-  bad request. stdio resolves identity from `--token` / `AGENTMEM_MCP_TOKEN`,
+  creates a Git commit. A refused write stays classified: a missing scope
+  answers `-32003` (`forbidden`), an ACL/owner refusal answers `-32005`
+  (`write denied`), and malformed arguments answer `-32602` (`write rejected` or
+  `graph request rejected`), so a client can branch on the code alone to tell a
+  permission problem from a bad request. stdio resolves identity from `--token` / `AGENTMEM_MCP_TOKEN`,
   falls back to `--subject` + `--scopes` only while authentication is off, and
   refuses to start with neither.
 - **Interfaces**: JSON HTTP API (including `/v1/computations`, the
@@ -125,7 +125,7 @@ and a rule-first smart router.
   246 checks cover 16 CLI commands, 28 routes, the typed ontology, graph reads
   and writes, backup and restore, MCP over HTTP and stdio (all 18 tools,
   JSON-RPC error codes, session bounds), the ACL-versus-argument refusal split
-  (`-32003 write denied` vs `-32602 write rejected`), the connector's shared
+  (`-32005 write denied` vs `-32602 write rejected`), the connector's shared
   subject contract for private bodies, auth and the graph scope matrix, config
   fail-closed rules, the remote read-only engine and the console. It runs fully
   offline by default (`GOPROXY=off`, file-fake store, per-run random tokens) and

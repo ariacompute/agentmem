@@ -123,7 +123,9 @@ AGENTMEM_MCP_TOKEN=... agentmem mcp --token-env AGENTMEM_MCP_TOKEN
    调用其名字一律 `-32602 unknown tool`，与未知工具不可区分；
 2. **scope**：开启后仍逐个校验上表的 scope，缺失返回 `-32003 forbidden`，
    且发生在调用 `service` 之前，不会产生任何 Git 提交；
-3. **ACL**：进入 `service` 后与 REST/CLI 走同一套行级 ACL 与本体校验。
+3. **ACL**：进入 `service` 后与 REST/CLI 走同一套行级 ACL 与本体校验，拒绝返回
+   `-32005 write denied`，与第 2 步的 `-32003 forbidden` 分开——前者要改文档的
+   visibility/owner，后者要给令牌加 scope。
 
 ## 5. 错误码
 
@@ -135,8 +137,14 @@ AGENTMEM_MCP_TOKEN=... agentmem mcp --token-env AGENTMEM_MCP_TOKEN
 | `-32602` | 非法参数 / 未知工具 / 参数级写入被拒 | `200` |
 | `-32603` | 内部错误 | `200` |
 | `-32002` | 不存在或不可见（同一句文案） | `200` |
-| `-32003` | 缺 scope（`forbidden`）、ACL / owner 拒绝（`write denied`） | `200` |
+| `-32003` | 缺 scope（`forbidden`） | `200` |
 | `-32004` | 会话缺失 / 过期 / 容量超限 | `404` / `429` |
+| `-32005` | ACL / owner 拒绝（`write denied`） | `200` |
+
+`-32003` 与 `-32005` 在协议层就已分开，客户端**按 `code` 分支即可**，不必解析
+`message`：缺 scope 的补救是给令牌加 scope，`-32005` 的补救是调整文档的
+visibility/owner 或换一个有写权限的主体。`-32005` 落在 JSON-RPC 保留给实现自定
+义的 `-32000`…`-32099` 区间内。
 
 所有对外文案都是固定分类字符串；`%T` 等诊断只进服务端日志，不回显正文、SQL、DSN 或令牌。
 
@@ -202,8 +210,8 @@ agenthub 可以把 `/mcp` 注册成一条 `kind=mcp` 资源，再由它的 A2A �
 - `put_knowledge` 未指定 `visibility` 时沿用 `AGENTMEM_ACL_DEFAULT_VISIBILITY`（默认
   `private`）；未指定 `owner` 时 owner 是**令牌的 subject**。
 - 文档显式携带的 `owner` 必须等于该 subject，已存在正文的 owner 不符也同样被拒；这两类
-  ACL 拒绝返回 `-32003 forbidden`（`message: "write denied"`），与缺参数、无法解码等
-  `-32602` 参数错误区分开。
+  ACL 拒绝返回 `-32005 write denied`，与缺 scope 的 `-32003 forbidden`、缺参数或无法解码的
+  `-32602` 参数错误都分开。
 - `private` 仅 owner 可读，`team` 对任意已认证主体可读，`public` 匿名可读。
 - 若 agenthub 与控制台都需要读写同一批 private 知识，应让两边的令牌使用同一个
   `subject`（例如 `console`）。需要更大范围共享时，在文档中显式写

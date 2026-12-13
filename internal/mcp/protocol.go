@@ -49,7 +49,10 @@ func IsStateful(version string) bool {
 }
 
 // JSON-RPC 2.0 error codes, plus the implementation-defined -3200x range the
-// MCP specification reserves for transports.
+// MCP specification reserves for transports. CodeForbidden answers a missing
+// tool scope; CodeWriteDenied answers an ACL or ownership refusal inside the
+// service. They stay distinct so a client never has to branch on the message
+// text to tell "this token lacks a scope" from "this concept is not yours".
 const (
 	CodeParse          = -32700
 	CodeInvalidRequest = -32600
@@ -60,6 +63,7 @@ const (
 	CodeNotFound       = -32002
 	CodeForbidden      = -32003
 	CodeSession        = -32004
+	CodeWriteDenied    = -32005
 )
 
 // Request is one JSON-RPC 2.0 request or notification.

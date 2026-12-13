@@ -2818,7 +2818,7 @@ if start_server auth "$AUTH_ENV" "$PORT_AUTH"; then
     '{"jsonrpc":"2.0","id":35,"method":"tools/call","params":{"name":"put_knowledge","arguments":{"concept_id":"e2e/mcp-acl-denied","document":{"type":"Concept","owner":"bob"}}}}' \
     "Authorization: Bearer $TOK_ALL"
   a_status 200
-  a_json_eq error.code -32003
+  a_json_eq error.code -32005
   a_json_eq error.message 'write denied'
   a_json_absent result
   a_body_hasnt 'store:'

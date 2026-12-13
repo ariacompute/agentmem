@@ -86,9 +86,10 @@ func TestMCPStreamableHTTPSession(t *testing.T) {
 }
 
 // TestMCPPutSeparatesAclDenialFromBadInput pins what a connector can branch on:
-// an ownership/ACL refusal is a permission answer (-32003 "write denied"), while
-// a request the backend rejects stays -32602 "write rejected". Neither response
-// may carry store or OKF text, and a refused write must not land.
+// an ownership/ACL refusal is a permission answer (-32005 "write denied"), while
+// a request the backend rejects stays -32602 "write rejected" and a missing
+// scope stays -32003 "forbidden". Neither response may carry store or OKF text,
+// and a refused write must not land.
 func TestMCPPutSeparatesAclDenialFromBadInput(t *testing.T) {
 	opts := openOptions()
 	opts.MCP.Write = true
@@ -116,7 +117,7 @@ func TestMCPPutSeparatesAclDenialFromBadInput(t *testing.T) {
 	}
 
 	out, failure := put(t, `{"concept_id":"e2e/acl-denied","document":{"type":"Concept","owner":"somebody-else"}}`)
-	if failure["code"] != float64(mcp.CodeForbidden) || failure["message"] != "write denied" {
+	if failure["code"] != float64(mcp.CodeWriteDenied) || failure["message"] != "write denied" {
 		t.Fatalf("ACL denial = %v (%s)", failure, out)
 	}
 	if strings.Contains(out, "store:") {

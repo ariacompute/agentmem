@@ -1,9 +1,24 @@
 // Shared, dependency-free DOM helpers for both views.
 
+const SVG_NS = 'http://www.w3.org/2000/svg'
+
 export function el(tag, className, text) {
   const node = document.createElement(tag)
   if (className) node.className = className
   if (text !== undefined && text !== null) node.textContent = String(text)
+  return node
+}
+
+/**
+ * Builds one SVG node from attributes. `className` is read-only on SVG
+ * elements, so class goes through `setAttribute` like everything else. The
+ * console assembles graphics node by node and never parses markup strings,
+ * so the HTML-injection sinks stay absent from `web/src/`; that absence is a
+ * machine-checked invariant in `web/tests/security.test.mjs`.
+ */
+export function svgEl(tag, attrs = {}) {
+  const node = document.createElementNS(SVG_NS, tag)
+  for (const [name, value] of Object.entries(attrs)) node.setAttribute(name, String(value))
   return node
 }
 

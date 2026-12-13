@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -324,24 +325,37 @@ func TestBackupFailureMapping(t *testing.T) {
 	cases := map[string]struct {
 		err    error
 		status int
+		body   string
 	}{
-		"busy":        {backup.ErrBusy, http.StatusConflict},
-		"exists":      {backup.ErrArchiveExists, http.StatusConflict},
-		"exhausted":   {backup.ErrNameExhausted, http.StatusInternalServerError},
-		"too large":   {backup.ErrTooLarge, http.StatusRequestEntityTooLarge},
-		"max bytes":   {&http.MaxBytesError{Limit: 1}, http.StatusRequestEntityTooLarge},
-		"invalid":     {backup.ErrInvalidArchive, http.StatusBadRequest},
-		"not empty":   {backup.ErrTargetNotEmpty, http.StatusBadRequest},
-		"conflict":    {backup.ErrConflict, http.StatusBadRequest},
-		"unavailable": {service.ErrBackupUnavailable, http.StatusBadRequest},
-		"missing":     {os.ErrNotExist, http.StatusNotFound},
-		"internal":    {errors.New("boom"), http.StatusInternalServerError},
+		"busy":        {backup.ErrBusy, http.StatusConflict, ""},
+		"exists":      {backup.ErrArchiveExists, http.StatusConflict, ""},
+		"exhausted":   {fmt.Errorf("%w: 1000 milliseconds occupied", backup.ErrNameExhausted), http.StatusInternalServerError, "no free archive name in the backup directory"},
+		"too large":   {backup.ErrTooLarge, http.StatusRequestEntityTooLarge, ""},
+		"max bytes":   {&http.MaxBytesError{Limit: 1}, http.StatusRequestEntityTooLarge, ""},
+		"invalid":     {backup.ErrInvalidArchive, http.StatusBadRequest, ""},
+		"not empty":   {backup.ErrTargetNotEmpty, http.StatusBadRequest, ""},
+		"conflict":    {backup.ErrConflict, http.StatusBadRequest, ""},
+		"unavailable": {service.ErrBackupUnavailable, http.StatusBadRequest, ""},
+		"missing":     {os.ErrNotExist, http.StatusNotFound, ""},
+		"internal":    {errors.New("boom"), http.StatusInternalServerError, "internal error"},
 	}
 	for name, tc := range cases {
 		rec := httptest.NewRecorder()
 		backupFailure(rec, "test", tc.err)
 		if rec.Code != tc.status {
 			t.Fatalf("%s = %d, want %d", name, rec.Code, tc.status)
+		}
+		if tc.body == "" {
+			continue
+		}
+		// A 500 still has to be actionable: the body names the cause and never
+		// carries a path, a timestamp or the wrapped store text.
+		body := rec.Body.String()
+		if !strings.Contains(body, tc.body) {
+			t.Fatalf("%s body = %q, want %q", name, body, tc.body)
+		}
+		if strings.Contains(body, "/") || strings.Contains(body, "milliseconds") {
+			t.Fatalf("%s body leaks diagnostics: %q", name, body)
 		}
 	}
 }
