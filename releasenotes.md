@@ -9,9 +9,10 @@ and a rule-first smart router.
   `index.md`, `log.md`, link graph, trust tiers, Attested Computation contract
   and execution, versioned bodies via go-git.
 - **PostgreSQL + GORM**: metadata-only store with versioned SQL migrations
-  (`003_computations.sql`), transactional upserts, ACL, decision audit,
-  computation verdicts, migration cursors and embedding fingerprints. No
-  knowledge bodies, SQL text or result values in the database.
+  (`001`–`004`, including `003_computations.sql` and the `004_graph.sql`
+  adjacency index), transactional upserts, ACL, decision audit, computation
+  verdicts, migration cursors and embedding fingerprints. No knowledge bodies,
+  SQL text or result values in the database.
 - **Engine plugins**: unified `Adapter` port, built-in `okf`/`memory`/
   `pgvector`, and four first-class Go plugin packages (LlamaIndex, PageIndex,
   GraphRAG, LightRAG) with validated `plugin.yaml` manifests, a declarative
@@ -54,9 +55,13 @@ and a rule-first smart router.
   surface (graph, `query`, `read_knowledge`, audit lists); five write tools are
   registered only with `AGENTMEM_MCP_WRITE=true` and each call is checked
   against its own scope before reaching `service`, so a forbidden write never
-  creates a Git commit. stdio resolves identity from `--token` /
-  `AGENTMEM_MCP_TOKEN`, falls back to `--subject` + `--scopes` only while
-  authentication is off, and refuses to start with neither.
+  creates a Git commit. A refused write stays classified: a missing scope or an
+  ACL/owner refusal answers `-32003` (`forbidden` / `write denied`), while
+  malformed arguments answer `-32602` (`write rejected` or
+  `graph request rejected`), so a client can tell a permission problem from a
+  bad request. stdio resolves identity from `--token` / `AGENTMEM_MCP_TOKEN`,
+  falls back to `--subject` + `--scopes` only while authentication is off, and
+  refuses to start with neither.
 - **Interfaces**: JSON HTTP API (including `/v1/computations`, the
   `/v1/graph*` family, `/v1/backup*` and the `/mcp` transport), sixteen CLI
   commands (including `compute`, `computations`, `graph`, `backup`, `restore`
@@ -76,7 +81,10 @@ and a rule-first smart router.
   answers keep `default-src 'none'`; hashed assets are `immutable` and the page
   is `no-cache`. Prose is fully translated into 13 languages (English fallback,
   Arabic RTL), and a monochrome black/white/grey light/dark theme follows the OS
-  until explicitly chosen. Offline `node:test` suites guard copy coverage,
+  until explicitly chosen. The footer renders the public `/healthz` build stamp
+  as `tag@commit` and drops the line for `dev`/`unknown`, and a failed graph or
+  backup load names the cause, the scope the call needed and the ordered steps
+  that fix it. Offline `node:test` suites guard copy coverage,
   endpoint drift and the palette. `AGENTMEM_CONSOLE_ENABLED` (default `true`)
   switches the page off: with it set to `false`, `GET /`, `/assets/*` and
   unknown static paths answer JSON `404` once a request passes authentication
@@ -90,11 +98,15 @@ and a rule-first smart router.
   stay out and are rebuilt afterwards. Every member is verified against its
   manifest `size` and SHA-256, extraction rejects traversal, links, duplicates
   and the 16 GiB bound, uploads are capped at 4 GiB and archives are written
-  `0600` inside a `0700` directory. `exact` restores into an empty target
+  `0600` inside a `0700` directory. Publishing is a hard link, never an
+  overwrite: an occupied name answers `409`, with rename only where hard links
+  are unsupported. The status list caches each manifest by path, size and mtime
+  and marks an unreadable one `manifest_unreadable` instead of reporting zero
+  counts. `exact` restores into an empty target
   (reopening OKF and Git after the swap, reporting hash mismatches instead of
   rewriting bodies), `merge` rewrites concepts through the normal write path
   with archive-wins/skip/fail conflict policies, and `--dry-run` touches
-  nothing. The five new routes require `audit:read` for reads and `migrate:run`
+  nothing. The five backup routes require `audit:read` for reads and `migrate:run`
   for writes; CLI (`backup` / `backups` / `restore` / `verify-backup`), HTTP and
   the console share one single-flight use case, and `serve` can run scheduled
   backups with retention.
@@ -104,9 +116,20 @@ and a rule-first smart router.
   offline through `sqlmock` doubles (no database, no network) while the daily
   `postgres-integration` job keeps proving the real SQL semantics. The gate
   prints a per-package table, fails on missing coverage data, supports a
-  documented exclusion file (currently empty), and runs in CI. Seven provably
+  documented exclusion file (currently empty), and runs in CI. Provably
   unreachable branches were deleted or wrapped in production-defaulted seams,
   each listed in `docs/testing.md`.
+- **User-perspective acceptance**: `make e2e` compiles the real binary and drives
+  it like an operator would — `curl` against the live HTTP API and CLI
+  subprocesses — without importing `internal/` or reusing unit-test doubles. The
+  246 checks cover 16 CLI commands, 28 routes, the typed ontology, graph reads
+  and writes, backup and restore, MCP over HTTP and stdio (all 18 tools,
+  JSON-RPC error codes, session bounds), the ACL-versus-argument refusal split
+  (`-32003 write denied` vs `-32602 write rejected`), the connector's shared
+  subject contract for private bodies, auth and the graph scope matrix, config
+  fail-closed rules, the remote read-only engine and the console. It runs fully
+  offline by default (`GOPROXY=off`, file-fake store, per-run random tokens) and
+  the same cases can target real PostgreSQL through `E2E_PG_DSN`.
 - **Interactive API reference**: every endpoint row expands into a workbench
   that fires a real same-origin request — editable query parameters and JSON
   body, `Ctrl/Cmd+Enter` to send, then status code, duration, response headers

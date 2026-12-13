@@ -73,11 +73,14 @@
   首尾错配是 `422`，未知类型和断链只告警；读侧提供邻域、最短路径、RRF 融合与缺口报告。
 - 🧭 **智能路由**：`R1`–`R7` 规则优先，AFM-D System One 兜底，超时/错误一律回落 OKF。
 - 🤖 **MCP server**：13 个只读工具常驻；5 个写工具仅在 `AGENTMEM_MCP_WRITE=true`
-  时登记并逐个校验 scope，越权写入不产生 Git 提交。
+  时登记并逐个校验 scope，越权写入不产生 Git 提交；ACL/owner 拒绝与参数错误分别
+  返回 `-32003`（`write denied`）与 `-32602`（`write rejected` / `graph request rejected`）。
 - 🌐 **Web 控制台（编入二进制）**：状态页、交互式 API 文档、图谱视图与备份视图；
+  页脚显示 `tag@commit` 构建标记，图谱/备份加载失败给出所需 scope 与按序的修复步骤；
   `AGENTMEM_CONSOLE_ENABLED=false` 可在不重编译的前提下切成纯 API 部署。
 - 💾 **数据备份与恢复**：单文件 `.tar.gz`、逐成员校验、防穿越解包、`exact` / `merge`
-  两种恢复、`serve` 定时备份与保留策略。
+  两种恢复、`serve` 定时备份与保留策略；发布用硬链接、同名 `409`，
+  manifest 按路径/大小/mtime 缓存，读不出时标 `manifest_unreadable`。
 - 🧪 **交互式 API 文档**：端点行展开即可试调用；Bearer 令牌只存 `sessionStorage`，
   只走 `Authorization` 头，写端点需显式确认。
 - 🎨 **Web 渲染检查（impeccable）**：`make web-audit` 做源码级扫描，
@@ -90,6 +93,9 @@
   `sslmode=disable` 时拒绝启动。
 - 🧪 **离线可测性**：外部依赖全部收敛到可注入接缝；每个包语句覆盖率 100%，
   由 `make cover` 强制，PostgreSQL 层用 `sqlmock` 离线覆盖。
+- 🖥️ **用户视角验收**：`make e2e` 编译真实二进制，用 `curl` 与 CLI 子进程跑 246 条
+  黑盒检查，覆盖 16 条命令、28 条路由、18 个 MCP 工具与 `-32003` / `-32602` 的拒绝区分；
+  默认离线，可用 `E2E_PG_DSN` 改连真实 PostgreSQL。
 - ⏱️ **真实 Postgres 持续验证**：`postgres-integration` 每日定时并保留手动派发，
   在临时 pgvector 容器上验证 GORM、迁移、`computation_runs` 与向量 `Scanner/Valuer`。
 
@@ -171,6 +177,9 @@ go run ./cmd/agentmem validate --env .env
 ### 5. 几个容易踩的点
 
 - 🗝️ 令牌是静态的：轮换需修改 `.env` 并重启服务。
+- 🤖 MCP 写工具默认不登记：需要写入时设 `AGENTMEM_MCP_WRITE=true`，并让令牌覆盖
+  `knowledge:write` / `graph:write` / `compute:run` / `migrate:run`；共享 private 正文的
+  多个客户端应使用同一 `subject`，否则读取按 `-32002` 不可见。
 - 🔄 `sslmode=prefer` 会静默降级；生产若要求加密链路，必须配置 PostgreSQL TLS 并改用 `require` / `verify-full`。
 - 🌐 内嵌控制台是构建产物：改界面后需 `make web`（或 `bun run build`）刷新并提交
   `internal/webui/dist`；CI 会在产物过期时失败。
