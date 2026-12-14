@@ -29,5 +29,5 @@
 - Attested Computation 覆盖全部五个 runtime：`postgres` 始终进程内执行；`bigquery` / `dbt` / `python` / `looker` 通过 `AGENTMEM_COMPUTE_SIDECARS` 声明的出向执行器（`http` 端点或 `cli` 裸命令，协议见 `docs/compute-sidecar.md`）真实执行。未配置 sidecar 的 runtime 保持 fail-closed 并返回 `Unsupported`；sidecar 回执必须回传所执行正文的 SHA-256，否则拒绝展示数值。
 - 内嵌控制台属于构建产物：修改界面后需执行 `make web`（或 `bun run build`）刷新并提交 `internal/webui/dist`；CI 会在产物过期时失败，`make web-verify` 可在本地复现该检查。试调用结果只存在内存，刷新页面或切换主题即清空。
 - 默认 `go test ./...` 仍完全跑在 fake 上；真实 PostgreSQL 覆盖来自定时（或手动派发）的 `postgres-integration` 作业，该作业不门禁 Pull Request。
-- `002_pgvector.sql` 为尽力而为；扩展不可用时元数据层仍可启动并输出告警。
 - 令牌是静态的：轮换需修改 `.env` 并重启；分布式限流、OIDC/SSO、mTLS 与 actions/镜像的完整 SHA 钉住仍属后续项，见 `SECURITY.md`。
+- `002_pgvector.sql` 为尽力而为；扩展不可用时元数据层仍可启动并输出告警。
