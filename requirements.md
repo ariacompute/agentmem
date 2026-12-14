@@ -101,6 +101,7 @@
 - 外部图引擎（可选）：`AGENTMEM_GRAPH_BACKEND=builtin|remote`。`remote` 只把只读查询转发给外部 HTTP 图引擎，写入仍落 OKF+Git 并维护本地索引；URL 主机必须在 `AGENTMEM_EGRESS_ALLOWED_HOSTS` 内，凭据只以环境变量名（`AGENTMEM_GRAPH_REMOTE_TOKEN_ENV`）引用并在启动时读取，超时与错误只回固定分类；配置不完整时启动失败，不静默降级。
 - 关闭开关：`AGENTMEM_GRAPH_ENABLED=false` 时 `/v1/graph*` 与 `/mcp` 返回 JSON `404`，其余路由、鉴权顺序与错误体不变。
 - 验收：图能力全部离线可测（fake 与 PG 语义一致：同样的深度/行数上限与确定性排序）；e2e 覆盖图写入、检索、邻居、可回答性与重建；详见 [docs/graph.md](./docs/graph.md)。
+- **外部消费者**：`agentskill` 的四份运维手册按名称调用 `search_terms`、`graph_retrieve`、`read_knowledge`、`query`、`neighbors`、`path` 与 `check_answerable`。重命名、删除或收紧其中任一工具的 scope 都属于对该仓库的破坏性变更，必须在同一次改动里更新 `agentskill/skills/**/SKILL.md` 与 `agentskill/registry/skills.json` 的 `tools`；五个写工具不在该契约内。
 
 ## 11. 非目标
 

@@ -176,6 +176,13 @@ upward import: `internal/auth` (consumed by `handlers` / `cli`),
   `default-src 'none'` and the single inline theme script admitted by SHA-256.
   Editing that script invalidates the digest: rerun `web/tests/security.test.mjs`
   and update the hash — or move the script to `web/src/theme-boot.js`.
+- **External skill manuals call the read-only tools by name.** The four manuals
+  in the `agentskill` repository invoke `search_terms`, `graph_retrieve`,
+  `read_knowledge`, `query`, `neighbors`, `path` and `check_answerable` as
+  documented tools. Renaming, removing or narrowing the scope of any of them is a
+  breaking change for that repository: update `agentskill/skills/**/SKILL.md` and
+  the matching `tools` arrays in `agentskill/registry/skills.json` in the same
+  change. The five write tools are not part of that contract.
 
 ## Trust stores
 
