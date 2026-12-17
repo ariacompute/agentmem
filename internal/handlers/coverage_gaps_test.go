@@ -468,15 +468,18 @@ func TestMCPDeleteUnknownSession(t *testing.T) {
 	}
 }
 
-// scriptedWriter is a minimal SSE destination: it can fail the opening flush,
-// the ping write or the ping flush on demand.
+// scriptedWriter is a minimal SSE destination: it can fail any write or flush
+// on demand.
 type scriptedWriter struct {
-	header    http.Header
-	flushes   int
-	failOpen  bool
-	failWrite bool
-	failPing  bool
-	onFlush   func()
+	header           http.Header
+	writes           int
+	flushes          int
+	failOpen         bool
+	failConnectWrite bool
+	failConnectFlush bool
+	failWrite        bool
+	failPing         bool
+	onFlush          func()
 }
 
 func (w *scriptedWriter) Header() http.Header {
@@ -487,7 +490,8 @@ func (w *scriptedWriter) Header() http.Header {
 }
 
 func (w *scriptedWriter) Write(p []byte) (int, error) {
-	if w.failWrite {
+	w.writes++
+	if (w.failWrite && w.writes > 1) || (w.failConnectWrite && w.writes == 1) {
 		return 0, errors.New("write refused")
 	}
 	return len(p), nil
@@ -503,10 +507,36 @@ func (w *scriptedWriter) FlushError() error {
 	if w.flushes == 1 && w.failOpen {
 		return errors.New("flush refused")
 	}
-	if w.flushes > 1 && w.failPing {
+	if w.flushes == 2 && w.failConnectFlush {
+		return errors.New("connected flush refused")
+	}
+	if w.flushes > 2 && w.failPing {
 		return errors.New("ping flush refused")
 	}
 	return nil
+}
+
+// pingCaptureWriter records SSE frames and reports the first flush that
+// follows a keep-alive ping.
+type pingCaptureWriter struct {
+	scriptedWriter
+	frames    []string
+	pingFlush chan struct{}
+	signaled  bool
+}
+
+func (w *pingCaptureWriter) Write(p []byte) (int, error) {
+	w.frames = append(w.frames, string(p))
+	return w.scriptedWriter.Write(p)
+}
+
+func (w *pingCaptureWriter) FlushError() error {
+	err := w.scriptedWriter.FlushError()
+	if w.scriptedWriter.flushes == 3 && !w.signaled {
+		w.signaled = true
+		close(w.pingFlush)
+	}
+	return err
 }
 
 func startedStream(t *testing.T, transport *mcpTransport) string {
@@ -541,7 +571,7 @@ func (t *mcpTransport) hasStream(id string) bool {
 	return ok
 }
 
-func TestMCPStreamPingFailures(t *testing.T) {
+func TestMCPStreamWriteAndFlushFailures(t *testing.T) {
 	previousPing, previousLife := mcpSSEPingPeriod, mcpSSEMaxLifetime
 	mcpSSEPingPeriod, mcpSSEMaxLifetime = time.Millisecond, time.Minute
 	t.Cleanup(func() { mcpSSEPingPeriod, mcpSSEMaxLifetime = previousPing, previousLife })
@@ -550,8 +580,10 @@ func TestMCPStreamPingFailures(t *testing.T) {
 		name   string
 		writer *scriptedWriter
 	}{
-		{"write", &scriptedWriter{failWrite: true}},
-		{"flush", &scriptedWriter{failPing: true}},
+		{"connect write", &scriptedWriter{failConnectWrite: true}},
+		{"connect flush", &scriptedWriter{failConnectFlush: true}},
+		{"ping write", &scriptedWriter{failWrite: true}},
+		{"ping flush", &scriptedWriter{failPing: true}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			transport := newMCPTransport(newTestService(t), mcp.Config{})
@@ -566,9 +598,42 @@ func TestMCPStreamPingFailures(t *testing.T) {
 			select {
 			case <-done:
 			case <-time.After(2 * time.Second):
-				t.Fatal("the stream did not stop after the ping failure")
+				t.Fatal("the stream did not stop after the write/flush failure")
 			}
 		})
+	}
+}
+
+func TestMCPStreamKeepAlivePing(t *testing.T) {
+	previousPing, previousLife := mcpSSEPingPeriod, mcpSSEMaxLifetime
+	mcpSSEPingPeriod, mcpSSEMaxLifetime = time.Millisecond, time.Minute
+	t.Cleanup(func() { mcpSSEPingPeriod, mcpSSEMaxLifetime = previousPing, previousLife })
+
+	transport := newMCPTransport(newTestService(t), mcp.Config{})
+	id := startedStream(t, transport)
+	writer := &pingCaptureWriter{pingFlush: make(chan struct{})}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	req := httptest.NewRequest(http.MethodGet, "/mcp", nil).WithContext(ctx)
+	req.Header.Set(mcpSessionHeader, id)
+	done := make(chan struct{})
+	go func() {
+		transport.stream(writer, req)
+		close(done)
+	}()
+	select {
+	case <-writer.pingFlush:
+	case <-time.After(2 * time.Second):
+		t.Fatal("the stream did not send a keep-alive ping")
+	}
+	cancel()
+	select {
+	case <-done:
+	case <-time.After(2 * time.Second):
+		t.Fatal("the stream did not stop after cancellation")
+	}
+	if len(writer.frames) < 2 || writer.frames[0] != ": connected\n\n" || writer.frames[1] != ": ping\n\n" {
+		t.Fatalf("frames = %q", writer.frames)
 	}
 }
 
