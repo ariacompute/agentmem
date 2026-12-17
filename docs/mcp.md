@@ -62,7 +62,8 @@ data: {"jsonrpc":"2.0","id":1,"result":{...}}
 ### 2.3 事件流
 
 `GET /mcp` 在校验会话后返回 `text/event-stream`（`Cache-Control: no-store`、
-`X-Accel-Buffering: no`），每 15 秒写一个 `: ping` 注释帧，最长 5 分钟后优雅关闭；
+`X-Accel-Buffering: no`），先立即发送一个 `: connected` 注释帧让中间层下发响应头，
+随后每 15 秒写一个 `: ping` 注释帧，最长 5 分钟后优雅关闭；
 `DELETE /mcp` 或客户端断开都会取消该流。服务端的 `WriteTimeout` 只对这一条连接解除，
 不会全局放宽。若中间层不支持 `http.ResponseController` 的写 deadline 解除，
 `GET /mcp` 返回 `405` + `Allow: POST, DELETE`，而不是悄悄放宽超时。

@@ -127,6 +127,15 @@ func (t *mcpTransport) stream(w http.ResponseWriter, r *http.Request) {
 	if err := controller.Flush(); err != nil {
 		return
 	}
+	// A comment frame is a valid SSE event that clients ignore. Sending one
+	// immediately gives proxies a first body byte to flush, instead of making
+	// them hold the response headers until the first 15s keep-alive ping.
+	if _, err := io.WriteString(w, ": connected\n\n"); err != nil {
+		return
+	}
+	if err := controller.Flush(); err != nil {
+		return
+	}
 	closed := t.register(session.ID)
 	defer t.unregister(session.ID, closed)
 

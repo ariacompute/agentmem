@@ -154,10 +154,16 @@ func TestMCPEventStreamHeartbeatAndClose(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer resp.Body.Close()
-	// The stream is still open: no keep-alive ping is due within the window,
-	// and nothing but a comment frame may ever be written.
-	buf := make([]byte, 16)
+	// The stream sends one comment frame immediately so proxies flush the
+	// response headers, then stays open until the client cancels it. No
+	// keep-alive ping is due within this window, and nothing but comments may
+	// ever be written.
+	buf := make([]byte, 32)
 	n, readErr := resp.Body.Read(buf)
+	if n == 0 || !strings.HasPrefix(string(buf[:n]), ":") {
+		t.Fatalf("expected an immediate comment frame, got %q (%v)", buf[:n], readErr)
+	}
+	n, readErr = resp.Body.Read(buf)
 	if n > 0 && !strings.HasPrefix(string(buf[:n]), ":") {
 		t.Fatalf("unexpected frame %q", buf[:n])
 	}
