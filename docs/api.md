@@ -207,13 +207,12 @@ scope，见 [mcp.md](./mcp.md)。
 
 ### 5.1 `GET /healthz`
 
-公开，不要求令牌；仍受限流与 `Origin` 校验。响应是键值对象，值全部为字符串：
+公开，不要求令牌；仍受限流与 `Origin` 校验。响应是键值对象，值全部为字符串。精确构建 revision 属于构建指纹，匿名探针**看不到 `commit`**；只有携带有效 Bearer 令牌时该键才出现（无认证的开发/离线部署除外）：
 
 ```json
 {
   "status": "ok",
   "version": "v1.6.0",
-  "commit": "5086903",
   "postgres": "fake (offline)",
   "compute_runtimes": "bigquery,dbt,looker,postgres,python",
   "graph": "builtin",
@@ -226,7 +225,7 @@ scope，见 [mcp.md](./mcp.md)。
 |---|---|
 | `status` | `ok`；任一适配器不健康时为 `degraded` |
 | `version` | 构建期注入的 release tag（保留 `v` 前缀）；未打戳为 `dev` |
-| `commit` | 构建期注入的 7 位 revision；未打戳为 `unknown`，页面读取时再截前 7 位 |
+| `commit` | 构建期注入的 7 位 revision；仅在携带有效 Bearer 令牌（或认证关闭时）出现，未打戳为 `unknown`，页面读取时再截前 7 位 |
 | `postgres` | `configured`（配置了 DSN）或 `fake (offline)` |
 | `compute_runtimes` | 五个受支持 runtime 的固定名单（按名称排序），逗号分隔；未配置 sidecar 的出向 runtime 仍在列，执行时 fail-closed（`Unsupported`） |
 | `graph` | `builtin` / `remote`；未启用为 `disabled`，装配失败为 `unavailable` |

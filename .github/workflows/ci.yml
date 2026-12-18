@@ -82,6 +82,10 @@ jobs:
           bun install --frozen-lockfile
           # bunfig.toml turns coverage into a gate: web/src must stay at 100%
           # lines and 100% functions, so a lost test fails here, not at review.
+          # The "element-level rendering invariants" block in style.test.mjs
+          # also runs here: it pins the v13 impeccable cleanup (11px floor,
+          # docs line width, borderless scroll, h1→h2→h3 outline) without a
+          # browser, so a CSS/JS edit cannot silently regress the console.
           bun test
           bun run build
       # The build output is the embedded package (`//go:embed all:dist`), so a

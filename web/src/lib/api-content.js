@@ -40,6 +40,7 @@ export const headerLines = [
   'scopes: knowledge:read · knowledge:write · migrate:run · audit:read · compute:run · graph:write',
   'rate limit: 20 req/s per client, burst 40   ·   Origin allow-list enforced',
   'MCP: Mcp-Session-Id + MCP-Protocol-Version (2025-06-18 · 2025-03-26 · 2024-11-05)',
+  'GET /healthz: the exact commit appears only when a valid bearer token is presented',
 ]
 
 export const errorLines = [
@@ -127,7 +128,6 @@ export const endpoints = [
     response: `{
   "status": "ok",
   "version": "v1.6.0",
-  "commit": "5086903",
   "postgres": "fake (offline)",
   "compute_runtimes": "bigquery,dbt,looker,postgres,python",
   "graph": "builtin",

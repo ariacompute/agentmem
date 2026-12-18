@@ -142,3 +142,62 @@ describe('light and dark themes', () => {
     assert.equal(html.includes('<style'), false, 'styles must live in style.css, not inline')
   })
 })
+
+// The v13 element-level pass drove impeccable's primary findings to zero by
+// fixing four classes of problem: tiny functional text, unbounded docs line
+// length, a bordered scroll container nested inside a card, and a broken
+// heading outline. The source audit (`bun run audit`) cannot see any of these;
+// these assertions make the cleaned-up result a CI gate instead of a one-off
+// manual check. They run with the normal `bun test` suite in CI (ci.yml).
+describe('element-level rendering invariants', () => {
+  const css = readFileSync(join(SRC, 'style.css'), 'utf8')
+  const docs = readFileSync(join(SRC, 'views/docs.js'), 'utf8')
+  const main = readFileSync(join(SRC, 'main.js'), 'utf8')
+
+  // A selector may share a rule with others, so match whole comma-separated
+  // selector lists rather than a substring that could hit a different class.
+  function declarationsFor(selector) {
+    for (const rule of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+      const selectors = rule[1].split(',').map((part) => part.trim())
+      if (selectors.includes(selector)) return rule[2]
+    }
+    return null
+  }
+
+  function fontSize(selector) {
+    const block = declarationsFor(selector)
+    assert.ok(block !== null, `${selector} has no style block`)
+    const match = block.match(/font-size:\s*(\d+)px/)
+    assert.ok(match, `${selector} has no explicit px font-size`)
+    return Number(match[1])
+  }
+
+  it('keeps functional text at 11px or larger', () => {
+    for (const selector of ['.index-title', '.try-title', '.try-badge', '.detail-label']) {
+      assert.ok(fontSize(selector) >= 11, `${selector} fell below the 11px floor`)
+    }
+  })
+
+  it('keeps failure detail at 12px or larger', () => {
+    assert.ok(fontSize('.failure-detail') >= 12, 'failure details fell below 12px')
+  })
+
+  it('bounds docs prose width so lines stay readable', () => {
+    const block = declarationsFor('.docs-content p')
+    assert.ok(block !== null, '.docs-content p has no style block')
+    assert.match(block, /max-width:\s*66ch/)
+  })
+
+  it('keeps the scroll container borderless so it does not nest cards', () => {
+    const block = declarationsFor('.table-scroll')
+    assert.ok(block !== null, '.table-scroll has no style block')
+    assert.equal(/border(?:-radius)?\s*:/.test(block), false, '.table-scroll reintroduced a border')
+  })
+
+  it('keeps a continuous h1 → h2 → h3 heading outline in the docs view', () => {
+    assert.equal((main.match(/el\('h1'/g) || []).length, 1, 'the page head must render one h1')
+    assert.match(docs, /el\('h2'/, 'docs sections must be h2 under the page h1')
+    assert.match(docs, /el\('h3'/, 'docs subsections must be h3')
+    assert.equal(/el\('h[4-6]'/.test(docs), false, 'docs must not skip back to a deeper heading')
+  })
+})

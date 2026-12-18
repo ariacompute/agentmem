@@ -80,11 +80,15 @@ web-verify:
 
 # Source-level rendering/slop check (no browser needed). The CLI version is
 # pinned by web/package.json's devDependency, so `bun run audit` resolves the
-# lockfile copy instead of drifting with @latest. The full element-level pass
-# (contrast, tiny-text) needs a running app + local Chrome/Edge:
+# lockfile copy instead of drifting with @latest. The element-level findings
+# cleared in v13 (tiny functional text, docs line width, bordered scroll
+# container, heading outline) are pinned as assertions in
+# `web/tests/style.test.mjs` ("element-level rendering invariants") and run
+# here too, so a one-line CSS/JS change cannot quietly regress them. The full
+# browser pass (live contrast, spacing) still needs a running app + Chrome/Edge:
 #   cd web && bun run dev   # then: bun run audit:live
 web-audit:
-	cd web && bun run audit
+	cd web && bun run audit && bun test tests/style.test.mjs
 
 # User-perspective black-box acceptance: compile the real binary and drive the CLI against a real HTTP server.
 # Offline by default (GOPROXY=off), with no Postgres, network or credentials required; temporary artifacts are reclaimed.

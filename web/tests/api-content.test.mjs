@@ -209,9 +209,14 @@ describe('api-content endpoints', () => {
 
   it('keeps the samples true to what the server actually answers', () => {
     const health = JSON.parse(endpoints.find((entry) => entry.path === '/healthz').response)
-    // Mirrors internal/config: the footer reads the same build stamp.
+    // Mirrors internal/config: the footer reads the public version tag.
     assert.equal(health.version, 'v1.6.0')
-    assert.equal(health.commit, '5086903')
+    // The exact revision is a build fingerprint: a public probe never sees it.
+    assert.equal('commit' in health, false)
+    assert.ok(
+      headerLines.some((line) => line.includes('the exact commit appears only when a valid bearer token')),
+      'the healthz sample must explain the authenticated commit',
+    )
     // Mirrors internal/service/knowledge.go Health: graph and one key per
     // enabled adapter are always part of the snapshot.
     assert.equal(health.graph, 'builtin')

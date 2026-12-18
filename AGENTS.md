@@ -153,17 +153,25 @@ upward import: `internal/auth` (consumed by `handlers` / `cli`),
   the mux answers JSON `404` for `/` and `/assets/*` once the request passes
   authentication (with authentication on, an unauthenticated request still gets
   `401` first) while every API route, the permission matrix and `/healthz` stay
-  identical.
-- **Web rendering is checked with impeccable.** `make web-audit` runs
-  `impeccable detect` on the `web/` source (no browser required) and fails the
-  build on any anti-pattern. The CLI version is pinned exactly in
-  `web/package.json` (`devDependencies`, mirrored in `bun.lock`); never run
-  `impeccable@latest` — CI installs from the lockfile and then runs
-  `bun run audit`. The full element-level pass — contrast, tiny-text, spacing —
-  needs a running app plus a local Chrome/Edge: `cd web && bun run dev` then
-  `bun run audit:live`. Keep the monochrome invariant; the `.notice` side-accent
-  border is a known slop tell and is intentionally avoided. Shared config lives
-  in `web/.impeccable/config.json` (telemetry disabled).
+  identical. `/healthz` is liveness-public but not a build-fingerprint leak:
+  the handler strips `commit` from anonymous probes whenever authentication is
+  enabled; only a valid bearer token reveals the exact revision (with no
+  authenticator, dev/offline keeps the full stamp for local diagnostics).
+- **Web rendering is checked with impeccable, and the element-level fixes are
+  pinned as assertions.** `make web-audit` runs `impeccable detect` on the
+  `web/` source (no browser required) and then `bun test tests/style.test.mjs`;
+  the "element-level rendering invariants" block there guards the v13 cleanup
+  (11px functional-text floor, 12px failure detail, docs `max-width: 66ch`,
+  borderless `.table-scroll`, h1→h2→h3 heading outline) so a CSS/JS edit cannot
+  silently regress it. That block also runs with the full `bun test` in CI. The
+  CLI version is pinned exactly in `web/package.json` (`devDependencies`,
+  mirrored in `bun.lock`); never run `impeccable@latest` — CI installs from the
+  lockfile and then runs `bun run audit`. The full browser pass — live contrast,
+  spacing — still needs a running app plus a local Chrome/Edge: `cd web &&
+  bun run dev` then `bun run audit:live`, and is not a CI gate. Keep the
+  monochrome invariant; the `.notice` side-accent border is a known slop tell
+  and is intentionally avoided. Shared config lives in
+  `web/.impeccable/config.json` (telemetry disabled).
 - **Outbound computation is a declared sidecar, never an in-process SDK.**
   `postgres` always executes locally through `meta.SQLExecutor`. `bigquery`,
   `dbt`, `python` and `looker` execute only through a sidecar declared in

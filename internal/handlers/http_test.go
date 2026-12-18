@@ -130,6 +130,52 @@ func TestHealthReportsBuildStamp(t *testing.T) {
 	}
 }
 
+// The exact commit is a build fingerprint: with authentication on, an
+// anonymous liveness probe stays healthy but must not disclose it, while a
+// valid token reveals the stamp. An invalid token is treated as anonymous.
+func TestHealthCommitRequiresAuthentication(t *testing.T) {
+	opts, tokens := securedOptions(t)
+	srv := newTestServerWithOptions(t, opts)
+
+	cases := []struct {
+		name      string
+		auth      string
+		wantStamp bool
+	}{
+		{name: "anonymous", auth: "", wantStamp: false},
+		{name: "valid token", auth: tokens["reader"], wantStamp: true},
+		{name: "invalid token", auth: "Bearer not-a-real-token", wantStamp: false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var headers map[string]string
+			if tc.auth != "" {
+				headers = map[string]string{"Authorization": tc.auth}
+			}
+			resp, body := doJSON(t, http.MethodGet, srv.URL+"/healthz", headers, "")
+			if resp.StatusCode != http.StatusOK {
+				t.Fatalf("healthz must stay public, got %d", resp.StatusCode)
+			}
+			var health map[string]any
+			if err := json.Unmarshal([]byte(body), &health); err != nil {
+				t.Fatalf("healthz body: %v", err)
+			}
+			if health["version"] != config.Version {
+				t.Fatalf("healthz version = %v, want %q", health["version"], config.Version)
+			}
+			commit, present := health["commit"]
+			if tc.wantStamp {
+				if !present || commit != config.Commit {
+					t.Fatalf("authenticated healthz commit = %v (present=%v), want %q",
+						commit, present, config.Commit)
+				}
+			} else if present {
+				t.Fatalf("anonymous healthz leaked commit %v", commit)
+			}
+		})
+	}
+}
+
 func postJSON(t *testing.T, url string, payload any) (*http.Response, map[string]any) {
 	t.Helper()
 	body, err := json.Marshal(payload)

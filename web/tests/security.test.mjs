@@ -112,16 +112,197 @@ describe('content security policy', () => {
 })
 
 // `requirements.md` §8 states the invariant; this scan is what makes it
-// machine-checked instead of a comment that can rot. The brand badge used to be
-// the one exception, and it was the reason the claim went false.
+// machine-checked instead of a comment that can rot. The guard looks for actual
+// *uses* of the markup-parsing sinks, not for the words anywhere in a file: a
+// comment explaining "never use innerHTML" or a string naming the sink must not
+// trip it. Comments and string/template text are blanked (newlines kept), and
+// template `${…}` expressions stay live code because a real sink call can live
+// there. Every finding carries its line number so the fix lands in one edit.
+function maskNonCode(source) {
+  const out = Array.from(source)
+  const blank = (i) => {
+    if (out[i] !== '\n' && out[i] !== '\r') out[i] = ' '
+  }
+  const stack = [{ mode: 'code' }]
+  let i = 0
+  while (i < source.length) {
+    const top = stack[stack.length - 1]
+    const c = source[i]
+    const d = source[i + 1]
+    if (top.mode === 'line-comment') {
+      if (c === '\n') stack.pop()
+      else blank(i)
+      i += 1
+      continue
+    }
+    if (top.mode === 'block-comment') {
+      if (c === '*' && d === '/') {
+        blank(i)
+        blank(i + 1)
+        i += 2
+        stack.pop()
+      } else {
+        blank(i)
+        i += 1
+      }
+      continue
+    }
+    if (top.mode === 'string') {
+      if (c === '\\') {
+        blank(i)
+        i += 1
+        if (i < source.length) {
+          blank(i)
+          i += 1
+        }
+        continue
+      }
+      if (c === top.quote) {
+        blank(i)
+        i += 1
+        stack.pop()
+        continue
+      }
+      blank(i)
+      i += 1
+      continue
+    }
+    if (top.mode === 'template') {
+      if (c === '\\') {
+        blank(i)
+        i += 1
+        if (i < source.length) {
+          blank(i)
+          i += 1
+        }
+        continue
+      }
+      if (c === '`') {
+        blank(i)
+        i += 1
+        stack.pop()
+        continue
+      }
+      if (c === '$' && d === '{') {
+        blank(i)
+        blank(i + 1)
+        i += 2
+        stack.push({ mode: 'code', inTemplate: true, depth: 0 })
+        continue
+      }
+      blank(i)
+      i += 1
+      continue
+    }
+    // code mode
+    if (c === '/' && d === '/') {
+      blank(i)
+      blank(i + 1)
+      i += 2
+      stack.push({ mode: 'line-comment' })
+      continue
+    }
+    if (c === '/' && d === '*') {
+      blank(i)
+      blank(i + 1)
+      i += 2
+      stack.push({ mode: 'block-comment' })
+      continue
+    }
+    if (c === "'" || c === '"') {
+      blank(i)
+      i += 1
+      stack.push({ mode: 'string', quote: c })
+      continue
+    }
+    if (c === '`') {
+      blank(i)
+      i += 1
+      stack.push({ mode: 'template' })
+      continue
+    }
+    if (top.inTemplate && c === '{') {
+      top.depth += 1
+      i += 1
+      continue
+    }
+    if (top.inTemplate && c === '}') {
+      blank(i)
+      i += 1
+      if (top.depth === 0) stack.pop()
+      else top.depth -= 1
+      continue
+    }
+    i += 1
+  }
+  return out.join('')
+}
+
+const SINK_USE =
+  /\.\s*(?:innerHTML|outerHTML)\b|\.\s*insertAdjacentHTML\s*\(|\bdocument\s*\.\s*write\s*\(/g
+
+/** Every markup-parsing sink *use* in executable code, with a 1-based line. */
+function domSinkUses(source) {
+  const code = maskNonCode(source)
+  const found = []
+  for (const match of code.matchAll(SINK_USE)) {
+    found.push({
+      line: code.slice(0, match.index).split('\n').length,
+      text: match[0].replace(/\s+/g, ' ').trim(),
+    })
+  }
+  return found
+}
+
+describe('DOM sink scanner', () => {
+  it('does not report a sink merely mentioned in a line or block comment', () => {
+    const src = [
+      '// never assign innerHTML or call document.write here',
+      '/* legacy code used outerHTML and insertAdjacentHTML */',
+      'export const x = 1',
+    ].join('\n')
+    assert.deepEqual(domSinkUses(src), [])
+  })
+
+  it('does not report a sink named inside strings or template text', () => {
+    const src = [
+      "const a = 'innerHTML'",
+      'const b = "node.outerHTML = value"',
+      'const c = `document.write is banned`',
+      'const d = `plain ${safe} text`',
+    ].join('\n')
+    assert.deepEqual(domSinkUses(src), [])
+  })
+
+  it('reports real uses with the true line number, including inside ${…}', () => {
+    const src = [
+      'const ok = 1',
+      'node.innerHTML = "<b>x</b>"',
+      'const msg = `value is ${other.outerHTML}`',
+      'document.write("x")',
+    ].join('\n')
+    assert.deepEqual(domSinkUses(src), [
+      { line: 2, text: '.innerHTML' },
+      { line: 3, text: '.outerHTML' },
+      { line: 4, text: 'document.write(' },
+    ])
+  })
+
+  it('does not report a bare word that is not a property or call', () => {
+    assert.deepEqual(domSinkUses('const innerHTML = 1\nconst label = "outerHTML"'), [])
+  })
+})
+
 describe('console rendering', () => {
   it('builds every node through the DOM and never parses markup', () => {
     const files = sourceFiles(join(WEB, 'src'))
     assert.ok(files.length > 10, `expected console sources, found ${files.length}`)
-    const sink = /innerHTML|outerHTML|insertAdjacentHTML|document\s*\.\s*write\b/
-    const offenders = files
-      .filter((path) => sink.test(readFileSync(path, 'utf8')))
-      .map((path) => path.slice(WEB.length))
+    const offenders = []
+    for (const path of files) {
+      for (const use of domSinkUses(readFileSync(path, 'utf8'))) {
+        offenders.push(`${path.slice(WEB.length)}:${use.line} ${use.text}`)
+      }
+    }
     assert.deepEqual(offenders, [], 'web/src must render with textContent and DOM nodes only')
   })
 })

@@ -46,7 +46,7 @@ CLI 的普通子命令**没有** Bearer 通道，主体由 `--subject` 自声明
 | `GET /v1/backup`、`GET /v1/backup/archive` | `audit:read`（读取归档等同读取全量知识） |
 | `POST /v1/backup`、`PUT /v1/backup/archive`、`POST /v1/backup/restore` | `migrate:run`（创建、写入或覆盖权威数据） |
 
-`health:read` 作为权限常量保留，供只读探针令牌使用；`/healthz` 本身始终公开，以便负载均衡器在鉴权配置错误时仍能判定进程存活。
+`health:read` 作为权限常量保留，供只读探针令牌使用；`/healthz` 本身始终公开，以便负载均衡器在鉴权配置错误时仍能判定进程存活。响应一律脱敏：匿名探针只拿到 `status` / `version` / 各依赖状态，**精确构建 revision（`commit`）不公开**——开启鉴权时只有携带有效 Bearer 令牌的调用才能拿到该键，避免把构建指纹交给任意匿名请求；认证关闭的开发/离线部署无此边界，仍返回完整标记供本地排障。
 
 图读取复用 `knowledge:read`：能读正文就能读正文声明的边。写入口单列 `graph:write`，因此「只读的检索 Agent」无法通过图接口改写知识。图重建归 `migrate:run`，因为它只重建投影、不产生新知识。
 

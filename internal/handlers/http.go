@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"strconv"
 
+	"agentmem/internal/auth"
 	"agentmem/internal/compute"
 	"agentmem/internal/okf"
 	"agentmem/internal/router"
@@ -42,6 +43,23 @@ type computationRequest struct {
 	Parameters map[string]any `json:"parameters"`
 }
 
+// healthCommitAllowed decides whether the public health snapshot may carry the
+// exact build revision. Liveness probes need no token, but the revision is a
+// build fingerprint: when authentication is on, only a caller with a valid
+// bearer token sees it. With no authenticator (dev/offline) there is no auth
+// boundary, so the stamp stays available for local diagnostics.
+func healthCommitAllowed(r *http.Request, a *auth.Authenticator) bool {
+	if a == nil || !a.Enabled() {
+		return true
+	}
+	raw, ok := bearerToken(r.Header.Get("Authorization"))
+	if !ok {
+		return false
+	}
+	_, ok = a.Authenticate(raw)
+	return ok
+}
+
 // NewHandler builds the API router. The subject of every request is taken from
 // the trusted principal injected by the security middleware; request bodies and
 // query strings can no longer assert an identity.
@@ -52,7 +70,15 @@ func NewHandler(svc *service.KnowledgeService, opts Options) http.Handler {
 			methodNotAllowed(w)
 			return
 		}
-		writeJSON(w, http.StatusOK, svc.Health(r.Context()))
+		health := svc.Health(r.Context())
+		// Liveness stays public, but the exact build revision is a fingerprint:
+		// only a caller presenting a valid token sees it. Without an
+		// authenticator (dev/offline) there is no boundary to cross, so the
+		// stamp remains for local diagnostics.
+		if !healthCommitAllowed(r, opts.Auth) {
+			delete(health, "commit")
+		}
+		writeJSON(w, http.StatusOK, health)
 	})
 	mux.HandleFunc("/v1/knowledge", func(w http.ResponseWriter, r *http.Request) {
 		switch r.Method {

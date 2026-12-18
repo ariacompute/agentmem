@@ -201,6 +201,15 @@ agenthub 可以把 `/mcp` 注册成一条 `kind=mcp` 资源，再由它的 A2A �
   `tool_allowlist` 列出多少工具，`AGENTMEM_AUTH_TOKENS` 里对应摘要的 `scopes` 就要覆盖这些
   工具的 scope：缺路由级 scope 在进入 `tools/list` 之前就返回 `403 permission denied`，
   缺工具级 scope 返回 `-32003 forbidden`。
+- `.env.example` 的 `AGENTMEM_AUTH_TOKENS` 数组里**只有一条**控制台令牌，尚无 agenthub 条目；
+  在关闭的 `]` 之前插入下面这一整行（把占位摘要换成真实值），可直接复制粘贴：
+
+  ```text
+  ,{"token_sha256":"<64 hex sha256 of AGENTMEM_MCP_TOKEN>","subject":"console","scopes":["knowledge:read","knowledge:write","migrate:run","audit:read","compute:run","graph:write"]}
+  ```
+
+  摘要由 `printf %s '<AGENTMEM_MCP_TOKEN 的真实值>' | sha256sum` 生成；两个条目共用
+  `console` subject 是有意的，这样 agent 写入的 private 知识控制台也能读到，反之亦然。
 - agenthub 的请求带 `Accept: application/json`。若客户端同时声明 `text/event-stream`，
   agentmem 会按 Streamable HTTP 规范返回单条 SSE 事件，纯 JSON 客户端将解析不到工具列表。
 - `tools/list` 不需要先 `initialize`：无 `MCP-Protocol-Version` 时按 `2024-11-05` 无状态处理。

@@ -320,6 +320,16 @@
 - [x] v11 P3：补回 v10 / v11 两轮的本文件阶段条目（阶段 27 / 28），并记录本轮（阶段 29）。
 - [x] 验收：`go vet ./...`、`go test ./...`、`make cover`（29 包 100%）、`make e2e`（**246/246**）、`cd web && bun test`（**193** 条 / 23 文件，行与函数 100%）、`bun run build`（dist 与源码一致）、`make validate`、`make check-boundaries`、`make check-trust-store`、`bun run audit` 全绿。
 
+## 阶段 30 · v13 未闭合项与本轮发现收口
+
+目标：关闭 `agentmem-completeness-assessment-v13.md` 指定的四项——跨轮 v9 N4 / v12 P1，与本轮 P1 / P2；v9 N1/N2/N3 按既定边界不动。
+
+- [x] v9 N4（P3）：`/healthz` 不再「始终公开精确 commit」。鉴权开启时匿名探针仍拿到健康状态与 `version`，但 `commit` 由 `internal/handlers/http.go` 的 `healthCommitAllowed` 从响应里剥掉；只有携带有效 Bearer 令牌的请求（或无认证的开发/离线部署）能看到该键。无效令牌按匿名处理。`internal/handlers/http_test.go` 新增匿名 / 有效令牌 / 无效令牌三分支，service 层 `Health` 仍返回完整快照。`docs/api.md`、`docs/security.md`、`requirements.md` §8、`AGENTS.md`、控制台 API 样例（`web/src/lib/api-content.js`）与 pin 断言同步。
+- [x] v12 P1（P3）：`web/tests/security.test.mjs` 的 DOM sink 扫描从裸词正则改为「先剥离注释与字符串/模板文本（保留 `${…}` 表达式为代码），再匹配真正的属性赋值或方法调用」，每条发现带 `文件:行号`。新增四类 scanner 用例：注释提及、字符串提及不算命中，真实用法（含模板表达式内）按真实行号命中，裸标识符不算命中。
+- [x] 本轮 P1（P3）：元素级渲染成果纳入门禁。`web/tests/style.test.mjs` 新增「element-level rendering invariants」：功能文字 ≥11px、失败详情 ≥12px、docs 正文 `max-width: 66ch`、`.table-scroll` 无 border 不套卡片、docs 章节 h2/h3 与页面唯一 h1 连续大纲。`make web-audit` 同时跑 `bun run audit` 与该测试文件；CI 的 `bun test` 也覆盖这组断言。浏览器级实时对比度/间距仍走 `bun run audit:live`，不进 CI。`requirements.md` §8 与 `AGENTS.md` 同步。
+- [x] 本轮 P2（nit）：`.env.example` 与 `docs/mcp.md` §8 明确写出模板里只有一条控制台令牌、尚无 agenthub 条目，并给出可直接复制粘贴的第二条完整 JSON 片段（含占位摘要与 `sha256sum` 生成命令）；`make validate` 仍 `status: ok`。
+- [x] 验收：`go vet ./...`、`make cover`、`make e2e`、`cd web && bun test`、`bun run build`、`make validate`、`make check-boundaries`、`make check-trust-store`、`make web-audit` 全绿；`git diff --check` 干净。
+
 ## 验收
 
 ```bash

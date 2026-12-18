@@ -363,7 +363,9 @@ func (s *KnowledgeService) ComputationAudit(ctx context.Context, conceptID strin
 
 // Health reports the state of all dependencies and the build stamp the console
 // renders as "tag@commit" in its footer. The stamp is build metadata, not a
-// dependency, so it stays in the same public snapshot even when offline.
+// dependency, so it stays in the same snapshot even when offline. The exact
+// commit is sensitive build metadata: the HTTP handler strips it from anonymous
+// health probes, so only token-bearing callers see the full stamp.
 func (s *KnowledgeService) Health(ctx context.Context) map[string]string {
 	out := map[string]string{
 		"status":  "ok",
