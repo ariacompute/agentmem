@@ -68,7 +68,7 @@ agentmem 只回答 Agent 的一个问题：*这份知识的哪一份副本才算
 设计参考 [HKUDS/DeepTutor][deeptutor-link]（可插拔检索、索引版本化、离线检索评测）与 [GoogleCloudPlatform/open-knowledge-format][okf-link]（OKF v0.2 frontmatter、渐进式披露、Git 治理）。
 
 - 📜 **Git 是正文唯一权威** —— 知识可评审、可 diff、可回滚；Postgres 不存第二份正文，因此不存在双正文一致性问题。
-- 🧭 **规则先于 System One** —— 概率选择永远不能覆盖确定性的权威判断；只有真正模糊的任务才交给模型。
+- 🧭 **规则先于 System One** —— 概率选择永远不能覆盖确定性的权威判断；只有真正模糊的任务才交给模型，其余一律短路。
 - 🔒 **失败关闭而非失败放行** —— 路由超时或报错一律回落到主干正文，且不存在关闭该行为的开关。
 - 🧪 **离线测试是硬约束** —— `go test ./...` 无需 Postgres、网络或凭据即可通过，每个外部依赖都有 fake。
 - ✅ **用户视角验收** —— `make e2e` 离线驱动真实二进制与 HTTP API，覆盖 16 条 CLI 命令、28 条路由、图读写、类型化本体、备份与恢复、HTTP 与 stdio 两条 MCP 传输（含 JSON-RPC 错误码与会话上限）、远程只读引擎、鉴权与图 scope 矩阵、配置故障关闭与 Web 控制台。
@@ -160,7 +160,7 @@ go run ./cmd/agentmem migrate --direction canonical_to_rag --target memory
 go run ./cmd/agentmem decisions --limit 10
 ```
 
-未设置 `AGENTMEM_PG_DSN` 时，服务使用**文件持久化**的 `MetaStore` fake（快照位于 `data/meta.fake.json`，使多个 CLI 进程共享状态）、内存向量库与确定性 System One stub，不需要数据库、网络或任何密钥。该快照仅为离线 fallback，生产路径完全走 PostgreSQL。此路径也不需要 `.env`：文件缺失时 `config.Load` 回退 `Default()`。
+未设置 `AGENTMEM_PG_DSN` 时，服务使用**文件持久化**的 `MetaStore` fake（快照位于 `data/meta.fake.json`，使多个 CLI 进程共享状态）、内存向量库与确定性 System One stub，不需要网络、Postgres 或 API 密钥。该快照仅为离线 fallback，生产路径完全走 PostgreSQL。此路径也不需要 `.env`：文件缺失时 `config.Load` 回退 `Default()`。
 
 `testdata/bundle/` 下的示例 bundle 含一个可直接运行的 Attested Computation；使用 `compute` 前请先将其复制到 `git.root`。
 
@@ -484,7 +484,7 @@ AGENTMEM_AUTH_TOKENS='[{"token_sha256":"<64 hex>","subject":"console","scopes":[
 | GraphRAG | `graphrag` | CLI stdio | graph |
 | LightRAG | `lightrag` | HTTP | vector / semantic / graph |
 
-每个插件持有严格校验的 `plugin.yaml`，以声明式 `sdk_boundary` 描述 sidecar、`agentmem-bridge/v1` 线协议、端点、能力映射与凭据引用，并实现 `Adapter` + `Lifecycle`、健康检查与版本化协议指纹。真实 SDK 连接位于该边界之后（由 sidecar 实现线协议），而不是写在代码注释里。刻意不使用 Go `.so` 动态插件，注册表为显式配置驱动；`endpoint` 留空即选择确定性离线 mock，`make check-boundaries` 保证边界始终结构化。泛型 `http` 与 `cli` kind 仍可用于自定义引擎。详见 [docs/plugins.md](./docs/plugins.md) 与 [docs/adapters.md](./docs/adapters.md)。
+每个插件持有严格校验的 `plugin.yaml`，以声明式 `sdk_boundary` 描述 sidecar、`agentmem-bridge/v1` 线协议、端点、能力映射与凭据引用，并实现 `Adapter` + `Lifecycle`、健康检查与版本化协议指纹。真实 SDK 连接位于该边界之后（由 sidecar 实现线协议），而不是写在代码注释里。刻意不使用 Go `.so` 动态插件，注册表为显式配置驱动；`endpoint` 留空即选择确定性离线 mock，`make check-boundaries` 保持边界为声明式。泛型 `http` 与 `cli` kind 仍可用于自定义引擎。详见 [docs/plugins.md](./docs/plugins.md) 与 [docs/adapters.md](./docs/adapters.md)。
 
 <div align="right">
 
@@ -538,7 +538,7 @@ go run ./cmd/agentmem eval --dataset testdata/eval.jsonl --k 5
 - light / dark 双主题共用一套纯黑白灰灰阶。主题在首屏绘制前解析，未选择时跟随系统，仅显式切换才写入 `agentmem.theme`。
 - `?view=docs` 可直接打开 API 文档视图，`?view=graph` 直接打开图谱视图，`?view=backup` 直接打开备份视图。
 - 方法、路径、字段名与 JSON 样例在所有语言下逐字呈现，仅说明文字翻译；端点数据与 `internal/handlers/http.go` 保持一致。
-- 控制台页面与 `GET /healthz` 一样公开，但页面内发起的 API 调用仍需令牌。页面 CSP 由服务端在启动时用内嵌首页现算（`script-src 'self'` 加内联主题脚本的 SHA-256），因此摘要不会漂移；JSON 响应仍保持 `default-src 'none'`。`web/index.html` 里的 meta 保留为纯静态托管时的兜底，`web/tests/security.test.mjs` 继续校验它。
+- 控制台页面与 `GET /healthz` 一样公开，但页面内发起的 API 调用仍需令牌。其 CSP 响应头由服务端在启动时基于内嵌页面现算（`script-src 'self'` 加内联主题脚本的 SHA-256），因此摘要不会漂移；JSON 响应仍保持 `default-src 'none'`。`web/index.html` 里的 meta 保留为纯静态托管时的兜底，`web/tests/security.test.mjs` 继续校验它。
 - Web 渲染质量使用 [impeccable][impeccable-link] 检查，单色不变式保持不变；`.notice` 的侧边强调边框作为已知「AI 痕迹」被刻意避免。
 
 ```bash
@@ -556,7 +556,7 @@ bun x impeccable detect http://localhost:5173 > impeccable-report.txt
 bun x impeccable detect http://localhost:5173 --quiet
 ```
 
-修改控制台后需要重建内嵌产物：`cd web && bun install --frozen-lockfile && bun run build`（或 `make web`）会重写 `internal/webui/dist`；该目录已入库，因此 `go build` 与 `go test ./...` 无需 Bun、全程离线。`make web-verify` 会重建并在产物过期时失败。Go 二进制不依赖 Bun 或任何 JS 运行时。前端校验使用 Bun 内置测试运行器，离线执行且无新增依赖：`cd web && bun test`；`web/bunfig.toml` 把这次运行变成门禁，`web/src/**` 的行或函数覆盖率低于 100% 即失败。
+修改控制台后需要重建内嵌产物：`cd web && bun install --frozen-lockfile && bun run build`（或 `make web`）会重写 `internal/webui/dist`；该目录已入库，因此 `go build` 与 `go test ./...` 无需 Bun、全程离线。`make web-verify` 会重建并在产物过期时失败。不需要运行时框架，且 Go 二进制不依赖 Bun 或任何 JS 运行时。前端校验使用 Bun 内置测试运行器，离线执行且无新增依赖：`cd web && bun test`；`web/bunfig.toml` 把这次运行变成门禁，`web/src/**` 的行或函数覆盖率低于 100% 即失败。
 
 <div align="right">
 
@@ -689,7 +689,7 @@ make e2e E2E_ARGS='--no-gates'         # 跳过 go vet / go test / go build / ma
 E2E_PG_DSN='postgres://user:pass@127.0.0.1:5432/agentmem_e2e?sslmode=prefer' make e2e
 ```
 
-覆盖范围：全部 16 个 CLI 命令与 28 条 HTTP 路由的端到端流程，外加 scope 权限矩阵、ACL、限流、配置故障关闭、HTTP 与 stdio 两条 MCP 传输（JSON-RPC 错误码、批处理与会话容量）、备份产物与恢复（篡改拒绝、exact 往返、merge + dry-run）、Web 控制台静态检查、`bigquery` / `dbt` / `looker` 三个 runtime 经参考 sidecar 的真实执行、关闭控制台的纯 API 姿态，以及跨进程状态；最后串联 `go vet` / `go test` / `go build` / `make validate` / `make check-boundaries` / `make eval` / `make check-trust-store` 等既有门禁，并包含一条证明覆盖率门禁会拒绝未达标 profile 的用例。
+覆盖范围：全部 16 个 CLI 命令与 28 条 HTTP 路由的端到端流程，外加鉴权/scope 权限矩阵、ACL、限流、配置故障关闭、HTTP 与 stdio 两条 MCP 传输（JSON-RPC 错误码、批处理与会话容量）、备份产物与恢复（篡改拒绝、exact 往返、merge + dry-run）、Web 控制台静态检查、`bigquery` / `dbt` / `looker` 三个 runtime 经参考 sidecar 的真实执行、关闭控制台的纯 API 姿态，以及跨进程状态；最后串联 `go vet` / `go test` / `go build` / `make validate` / `make check-boundaries` / `make eval` / `make check-trust-store` 等既有门禁，并包含一条证明覆盖率门禁会拒绝未达标 profile 的用例。
 
 默认全程离线（`GOPROXY=off`、文件版 fake 存储、无 Postgres / 网络 / 凭据）；设置 `E2E_PG_DSN` 或传 `--postgres-dsn` 可用同一套用例改连真实 PostgreSQL：主档位用给定库，restore/merge 档位分别用同服务器上的 `_restore` / `_merge` 库，避免 exact 恢复清掉主库里后续跨进程断言要读的元数据。每次运行前都要重建这三个库，并在主库写入 sanctioned SQL 需要的 `orders` fixture；脚本本身不创建或删除数据库。可选工具 `bun`、`openssl` 缺失时明确记为 `SKIP`，绝不静默通过。完整用例矩阵、退出码与排错方式见 [docs/e2e.md](./docs/e2e.md)。
 
@@ -736,7 +736,7 @@ E2E_PG_DSN='postgres://user:pass@127.0.0.1:5432/agentmem_e2e?sslmode=prefer' mak
 | 文档 | 覆盖内容 |
 |---|---|
 | [架构](./docs/architecture.md) | 分层规则、端口与适配器、禁止上向依赖的契约 |
-| [HTTP API](./docs/api.md) | 端点契约：28 条方法+路径、权限矩阵、错误模型、请求/响应样例与兼容规则 |
+| [HTTP API](./docs/api.md) | 端点契约：28 条方法+路径、权限矩阵、错误模型、请求/响应样例、兼容性与变更规则 |
 | [安全](./docs/security.md) | 身份、ACL、出向白名单、错误脱敏、production 失败关闭 |
 | [存储](./docs/storage.md) | OKF+Git 正文与 PostgreSQL 元数据的分工、哈希、冲突显式化 |
 | [OKF 兼容性](./docs/okf-conformance.md) | 宽松的 OKF v0.2 子集：只有 `type` 必填 |
