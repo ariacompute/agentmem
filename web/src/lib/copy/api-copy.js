@@ -140,7 +140,7 @@ const rows = {
     'Routing and audit',
     'Attested Computation',
 
-    'Health of adapters, plugins and stores. Public: no token required. Always 200; degradation is reported through the status field.',
+    'Health of adapters, plugins and stores. Public: no token needed for the liveness probe; with authentication on, the exact build commit is returned only to a bearer-authenticated request. Always 200; degradation is reported through the status field.',
     'Routed write. concept_id and document.type are required; owner defaults to the token subject and naming another subject answers 400. Returns content hashes, a commit SHA and the routing decision.',
     'Canonical read by id with an ACL check. A refusal and a missing document both answer 404.',
     'Routed read with dual-path merge; returns hits, conflicts and the decision. top_k is 5 when omitted or zero, must not exceed 100, and anything outside that range answers 400.',
@@ -228,7 +228,7 @@ const rows = {
     '路由与审计',
     '受批准计算',
 
-    '适配器、插件与存储的健康状态；公开接口，无需令牌；始终返回 200，降级通过 status 字段表达。',
+    '适配器、插件与存储的健康状态；公开接口，健康检查无需令牌；开启鉴权时精确构建 commit 仅对携带 Bearer 令牌的请求返回。始终返回 200，降级通过 status 字段表达。',
     '路由写入；concept_id 与 document.type 必填，owner 缺省为令牌主体，写成其他主体会返回 400；返回内容哈希、提交 SHA 与路由决策。',
     '按 id 读取权威正文并做 ACL 检查；拒绝与不存在都返回 404。',
     '路由查询与双路合并，返回命中、冲突与决策；top_k 缺省或为 0 时按 5 处理，不得超过 100，越界返回 400。',
@@ -316,7 +316,7 @@ const rows = {
     '路由與稽核',
     '受批准計算',
 
-    '介接器、外掛與儲存的健康狀態；公開介面，無需權杖；始終回傳 200，降級透過 status 欄位表達。',
+    '介接器、外掛與儲存的健康狀態；公開介面，健康檢查無需權杖；開啟鑑權時精確建置 commit 僅對攜帶 Bearer 權杖的請求回傳。始終回傳 200，降級透過 status 欄位表達。',
     '路由寫入；concept_id 與 document.type 必填，owner 預設為權杖主體，寫成其他主體會回傳 400；回傳內容雜湊、提交 SHA 與路由決策。',
     '按 id 讀取權威正文並做 ACL 檢查；拒絕與不存在都回傳 404。',
     '路由查詢與雙路合併，回傳命中、衝突與決策；top_k 缺少或為 0 時按 5 處理，不得超過 100，越界回傳 400。',
@@ -404,7 +404,7 @@ const rows = {
     'Enrutado y auditoría',
     'Cálculo attestado',
 
-    'Salud de adaptadores, complementos y almacenes. Público: no requiere token. Siempre 200; la degradación se expresa en el campo status.',
+    'Salud de adaptadores, complementos y almacenes. Público: la sonda no requiere token; con autenticación activa, el commit exacto de la compilación solo se devuelve a una petición con token bearer. Siempre 200; la degradación se expresa en el campo status.',
     'Escritura enrutada. concept_id y document.type son obligatorios; owner toma el sujeto del token y nombrar otro sujeto devuelve 400. Devuelve hashes de contenido, un SHA de confirmación y la decisión de enrutado.',
     'Lectura canónica por id con comprobación ACL. Tanto un rechazo como un documento ausente responden 404.',
     'Lectura enrutada con fusión de dos vías; devuelve aciertos, conflictos y la decisión. top_k es 5 si se omite o vale cero, no puede superar 100 y cualquier valor fuera de rango devuelve 400.',
@@ -492,7 +492,7 @@ const rows = {
     'Routage et audit',
     'Calcul attesté',
 
-    'Santé des adaptateurs, greffons et stockages. Public : aucun jeton requis. Toujours 200 ; la dégradation s’exprime dans le champ status.',
+    'Santé des adaptateurs, greffons et stockages. Public : la sonde ne requiert aucun jeton ; avec l’authentification active, le commit exact de la compilation n’est renvoyé qu’à une requête munie d’un jeton bearer. Toujours 200 ; la dégradation s’exprime dans le champ status.',
     'Écriture routée. concept_id et document.type sont requis ; owner reprend le sujet du jeton et désigner un autre sujet renvoie 400. Renvoie les hachages de contenu, un SHA de commit et la décision de routage.',
     'Lecture canonique par id avec contrôle ACL. Un refus et un document absent répondent tous deux 404.',
     'Lecture routée avec fusion à deux voies ; renvoie les résultats, les conflits et la décision. top_k vaut 5 s’il est absent ou nul, ne peut dépasser 100 et toute valeur hors bornes renvoie 400.',
@@ -580,7 +580,7 @@ const rows = {
     'Routing und Audit',
     'Attestierte Berechnung',
 
-    'Zustand von Adaptern, Plugins und Speichern. Öffentlich: kein Token nötig. Immer 200; eine Verschlechterung steht im Feld status.',
+    'Zustand von Adaptern, Plugins und Speichern. Öffentlich: für die Lebensprüfung kein Token nötig; bei aktiver Authentifizierung wird der exakte Build-Commit nur an eine Anfrage mit Bearer-Token zurückgegeben. Immer 200; eine Verschlechterung steht im Feld status.',
     'Geroutetes Schreiben. concept_id und document.type sind Pflicht; owner übernimmt das Token-Subjekt, ein anderes Subjekt ergibt 400. Liefert Inhalts-Hashes, einen Commit-SHA und die Routing-Entscheidung.',
     'Kanonisches Lesen per id mit ACL-Prüfung. Ablehnung und fehlendes Dokument antworten beide 404.',
     'Geroutetes Lesen mit Zusammenführung zweier Pfade; liefert Treffer, Konflikte und die Entscheidung. top_k ist 5, wenn es fehlt oder 0 ist, darf 100 nicht überschreiten, und jeder Wert außerhalb des Bereichs ergibt 400.',
@@ -668,7 +668,7 @@ const rows = {
     'Routing e audit',
     'Calcolo attestato',
 
-    'Salute di adapter, plugin e archivi. Pubblico: nessun token richiesto. Sempre 200; il degrado è indicato nel campo status.',
+    'Salute di adapter, plugin e archivi. Pubblico: la sonda non richiede token; con l’autenticazione attiva, il commit esatto della build è restituito solo a una richiesta con token bearer. Sempre 200; il degrado è indicato nel campo status.',
     'Scrittura instradata. concept_id e document.type sono obbligatori; owner assume il soggetto del token e indicarne un altro restituisce 400. Restituisce hash dei contenuti, uno SHA del commit e la decisione di routing.',
     'Lettura canonica per id con controllo ACL. Un rifiuto e un documento assente rispondono entrambi 404.',
     'Lettura instradata con unione di due percorsi; restituisce risultati, conflitti e decisione. top_k vale 5 se assente o zero, non può superare 100 e un valore fuori intervallo restituisce 400.',
@@ -756,7 +756,7 @@ const rows = {
     'Маршрутизация и аудит',
     'Аттестованные вычисления',
 
-    'Состояние адаптеров, плагинов и хранилищ. Публичный маршрут: токен не нужен. Всегда 200; деградация отражается в поле status.',
+    'Состояние адаптеров, плагинов и хранилищ. Публичный маршрут: для проверки доступности токен не нужен; при включённой аутентификации точный коммит сборки возвращается только запросу с bearer-токеном. Всегда 200; деградация отражается в поле status.',
     'Маршрутизируемая запись. Обязательны concept_id и document.type; owner берётся из субъекта токена, указание другого субъекта даёт 400. Возвращает хеши содержимого, SHA коммита и решение маршрутизации.',
     'Каноническое чтение по id с проверкой ACL. Отказ и отсутствующий документ возвращают 404.',
     'Маршрутизируемое чтение со слиянием двух путей; возвращает попадания, конфликты и решение. top_k равен 5 при отсутствии или нуле, не должен превышать 100, а значение вне диапазона даёт 400.',
@@ -844,7 +844,7 @@ const rows = {
     'ルーティングと監査',
     '認証済み計算',
 
-    'アダプター、プラグイン、ストアの健全性。公開エンドポイントでトークンは不要です。常に 200 を返し、劣化は status フィールドで示します。',
+    'アダプター、プラグイン、ストアの健全性。公開エンドポイントでヘルスチェックにトークンは不要です。認証が有効な場合、正確なビルド commit は Bearer トークン付きのリクエストにのみ返されます。常に 200 を返し、劣化は status フィールドで示します。',
     'ルーティング書き込み。concept_id と document.type が必須で、owner はトークンの主体が既定となり、別の主体を指定すると 400 を返します。コンテンツハッシュ、コミット SHA、ルーティング判定を返します。',
     'id による正本文書の読み取りと ACL 検査。拒否と文書なしはいずれも 404 です。',
     'デュアルパス統合を伴うルーティング読み取り。ヒット、競合、判定を返します。top_k は省略時または 0 のとき 5、100 を超えることはできず、範囲外の値は 400 を返します。',
@@ -932,7 +932,7 @@ const rows = {
     '라우팅과 감사',
     '검증된 연산',
 
-    '어댑터, 플러그인, 저장소의 상태입니다. 공개 경로라 토큰이 필요 없습니다. 항상 200이며 저하는 status 필드로 알립니다.',
+    '어댑터, 플러그인, 저장소의 상태입니다. 공개 경로라 상태 확인에 토큰이 필요 없습니다. 인증이 켜져 있으면 정확한 빌드 commit은 Bearer 토큰이 있는 요청에만 반환됩니다. 항상 200이며 저하는 status 필드로 알립니다.',
     '라우팅 쓰기입니다. concept_id와 document.type이 필수이며 owner는 토큰 주체가 기본값이고 다른 주체를 적으면 400을 반환합니다. 콘텐츠 해시, 커밋 SHA, 라우팅 결정을 반환합니다.',
     'id로 정식 본문을 읽고 ACL을 검사합니다. 거부와 문서 없음 모두 404입니다.',
     '이중 경로 병합을 하는 라우팅 읽기입니다. 적중, 충돌, 결정을 반환합니다. top_k는 생략하거나 0이면 5이고 100을 넘을 수 없으며, 범위를 벗어나면 400을 반환합니다.',
@@ -1020,7 +1020,7 @@ const rows = {
     'Encaminhamento e auditoria',
     'Cálculo atestado',
 
-    'Saúde dos adaptadores, extensões e arquivos. Público: não exige token. Sempre 200; a degradação é indicada no campo status.',
+    'Saúde dos adaptadores, extensões e arquivos. Público: a sonda não exige token; com autenticação ativa, o commit exato da compilação só é devolvido a uma pedido com token bearer. Sempre 200; a degradação é indicada no campo status.',
     'Escrita encaminhada. concept_id e document.type são obrigatórios; owner assume o sujeito do token e indicar outro sujeito devolve 400. Devolve hashes do conteúdo, um SHA de commit e a decisão de encaminhamento.',
     'Leitura canónica por id com verificação ACL. Uma recusa e um documento ausente respondem ambos 404.',
     'Leitura encaminhada com fusão de duas vias; devolve resultados, conflitos e a decisão. top_k é 5 quando omitido ou zero, não pode exceder 100 e qualquer valor fora do intervalo devolve 400.',
@@ -1108,7 +1108,7 @@ const rows = {
     'التوجيه والتدقيق',
     'الحساب الموثّق',
 
-    'صحة المحوّلات والإضافات والمخازن. مسار عام لا يتطلب رمزاً. دائماً 200، ويُعبَّر عن التدهور عبر الحقل status.',
+    'صحة المحوّلات والإضافات والمخازن. مسار عام لا يتطلب رمزاً لفحص الحياة، ومع تفعيل المصادقة تُعاد مراجعة البناء الدقيقة فقط لطلب يحمل رمز bearer. دائماً 200، ويُعبَّر عن التدهور عبر الحقل status.',
     'كتابة موجَّهة. concept_id و document.type إلزاميان، وowner يأخذ كيان الرمز افتراضياً، وذكر كيان آخر يُعيد 400. وتُعيد بصمات المحتوى وSHA الالتزام وقرار التوجيه.',
     'قراءة مرجعية بحسب id مع فحص ACL. كل من الرفض وغياب المستند يُعيد 404.',
     'قراءة موجَّهة مع دمج مسارين، تُعيد النتائج والتعارضات والقرار. تكون top_k مساوية 5 عند إغفالها أو كونها صفراً، ولا يجوز أن تتجاوز 100، وأي قيمة خارج النطاق تُعيد 400.',
@@ -1196,7 +1196,7 @@ const rows = {
     'राउटिंग और ऑडिट',
     'प्रमाणित गणना',
 
-    'एडेप्टर, प्लगइन और भंडार की सेहत। सार्वजनिक मार्ग, टोकन आवश्यक नहीं। हमेशा 200; गिरावट status फ़ील्ड से बताई जाती है।',
+    'एडेप्टर, प्लगइन और भंडार की सेहत। सार्वजनिक मार्ग, स्वास्थ्य जाँच के लिए टोकन आवश्यक नहीं; प्रमाणीकरण चालू होने पर सटीक बिल्ड commit केवल Bearer टोकन वाले अनुरोध को लौटाया जाता है। हमेशा 200; गिरावट status फ़ील्ड से बताई जाती है।',
     'राउटेड लेखन। concept_id और document.type अनिवार्य हैं; owner डिफ़ॉल्ट रूप से टोकन का प्रधान होता है और दूसरा प्रधान लिखने पर 400 लौटता है। सामग्री हैश, कमिट SHA और राउटिंग निर्णय लौटाता है।',
     'id से प्रामाणिक पाठन, ACL जाँच सहित। अस्वीकृति और अनुपलब्ध दस्तावेज़ दोनों 404 लौटाते हैं।',
     'दोहरे मार्ग विलय के साथ राउटेड पाठन; हिट, संघर्ष और निर्णय लौटाता है। top_k छोड़ने या शून्य होने पर 5 होता है, 100 से अधिक नहीं हो सकता, और सीमा से बाहर कोई भी मान 400 लौटाता है।',

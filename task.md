@@ -328,6 +328,7 @@
 - [x] v12 P1（P3）：`web/tests/security.test.mjs` 的 DOM sink 扫描从裸词正则改为「先剥离注释与字符串/模板文本（保留 `${…}` 表达式为代码），再匹配真正的属性赋值或方法调用」，每条发现带 `文件:行号`。新增四类 scanner 用例：注释提及、字符串提及不算命中，真实用法（含模板表达式内）按真实行号命中，裸标识符不算命中。
 - [x] 本轮 P1（P3）：元素级渲染成果纳入门禁。`web/tests/style.test.mjs` 新增「element-level rendering invariants」：功能文字 ≥11px、失败详情 ≥12px、docs 正文 `max-width: 66ch`、`.table-scroll` 无 border 不套卡片、docs 章节 h2/h3 与页面唯一 h1 连续大纲。`make web-audit` 同时跑 `bun run audit` 与该测试文件；CI 的 `bun test` 也覆盖这组断言。浏览器级实时对比度/间距仍走 `bun run audit:live`，不进 CI。`requirements.md` §8 与 `AGENTS.md` 同步。
 - [x] 本轮 P2（nit）：`.env.example` 与 `docs/mcp.md` §8 明确写出模板里只有一条控制台令牌、尚无 agenthub 条目，并给出可直接复制粘贴的第二条完整 JSON 片段（含占位摘要与 `sha256sum` 生成命令）；`make validate` 仍 `status: ok`。
+- [x] Web 文档同步：13 语 `web/src/lib/copy/api-copy.js` 的 `epHealthz` 说明补上「鉴权开启时精确 commit 仅对 Bearer 令牌请求返回」，`docs/testing.md` 的 web 用例数 193 → 202 并补记两处新守卫；重建 `internal/webui/dist`（二次构建逐字节一致）。
 - [x] 验收：`go vet ./...`、`make cover`、`make e2e`、`cd web && bun test`、`bun run build`、`make validate`、`make check-boundaries`、`make check-trust-store`、`make web-audit` 全绿；`git diff --check` 干净。
 
 ## 验收
