@@ -145,6 +145,15 @@ and a rule-first smart router.
   with local Chrome/Edge. The monochrome invariant is preserved: the `.notice`
   side-accent border was removed as a flagged AI-slop tell and tertiary-text
   contrast was raised to meet WCAG AA.
+  A full rendered-page pass using `impeccable detect --cdp` over all four
+  console views then surfaced 50 element-level findings that the regex-only
+  source scan undercounts. All primary findings were fixed: sub-11px functional
+  text was raised to 11px (failure detail to 12px), docs prose was capped at
+  `66ch` for readable line length, the scrollable table wrapper was un-nested
+  from its card to remove visual depth, and docs section headings were promoted
+  h3→h2 with subsections h4→h3 to restore a continuous h1→h2→h3 outline. Primary
+  findings are now zero; one non-blocking `straggler` advisory remains, and the
+  embedded `dist` was rebuilt from source.
 - **`.env` configuration**: a single gitignored `.env` file (template:
   `.env.example`) with a closed `AGENTMEM_*` key whitelist, process-env
   overrides and zero-dependency parsing. Docker Compose consumes the same file

@@ -466,7 +466,7 @@ h1 {
 .failure-detail {
   margin: 0;
   color: var(--text-3);
-  font-size: 11px;
+  font-size: 12px;
   overflow-wrap: anywhere;
 }
 
@@ -542,7 +542,7 @@ h1 {
 }
 
 .index-title {
-  font-size: 10px;
+  font-size: 11px;
   letter-spacing: 0.1em;
   text-transform: uppercase;
   color: var(--text-3);
@@ -582,25 +582,26 @@ h1 {
   margin: 0;
 }
 
-.docs-content h3 {
+.docs-content h2 {
   margin: 0 0 10px;
   font-size: 18px;
   font-weight: 600;
   letter-spacing: -0.02em;
 }
 
-.docs-content h4 {
+.docs-content h3 {
   margin: 20px 0 8px;
   font-size: 13px;
   font-weight: 600;
 }
 
-.docs-content h4:first-of-type {
+.docs-content h3:first-of-type {
   margin-block-start: 14px;
 }
 
 .docs-content p {
   margin: 0 0 10px;
+  max-width: 66ch;
   color: var(--text-2);
 }
 
@@ -645,7 +646,7 @@ h1 {
   padding: 6px 10px;
   border-block-end: 1px solid var(--stroke-2);
   color: var(--text-3);
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 600;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -704,7 +705,7 @@ h1 {
 .detail-label {
   margin-block-end: 6px;
   color: var(--text-3);
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 600;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -737,7 +738,7 @@ h1 {
 .try-title {
   margin: 0;
   color: var(--text-2);
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 600;
   letter-spacing: 0.1em;
   text-transform: uppercase;
@@ -787,7 +788,7 @@ h1 {
 }
 
 .try-badge {
-  font-size: 10px;
+  font-size: 11px;
   padding: 3px 8px;
 }
 
@@ -826,7 +827,7 @@ h1 {
   border: 1px solid var(--stroke-3);
   border-radius: 5px;
   font-family: var(--mono);
-  font-size: 10px;
+  font-size: 11px;
   letter-spacing: 0.12em;
 }
 
@@ -1253,8 +1254,6 @@ button.chip {
   max-inline-size: 100%;
   max-block-size: min(460px, 70vh);
   overflow: auto;
-  border: 1px solid var(--stroke-1);
-  border-radius: var(--radius-sm);
   container-type: inline-size;
 }
 

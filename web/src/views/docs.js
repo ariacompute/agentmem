@@ -48,11 +48,11 @@ function buildIndex() {
 function buildOverview() {
   const card = el('section', 'card panel')
   card.id = 'sec-overview'
-  card.appendChild(el('h3', null, t('api', 'sectionOverview')))
+  card.appendChild(el('h2', null, t('api', 'sectionOverview')))
   card.appendChild(el('p', 'lede', t('api', 'overviewBody')))
   for (const block of conventionBlocks) {
     const wrap = el('div', 'block')
-    wrap.appendChild(el('h4', null, t('api', block.titleKey)))
+    wrap.appendChild(el('h3', null, t('api', block.titleKey)))
     wrap.appendChild(el('p', null, t('api', block.bodyKey)))
     wrap.appendChild(codeBlock(block.lines.join('\n')))
     card.appendChild(wrap)
@@ -67,12 +67,12 @@ function buildEndpoints(state, actions) {
   const draftOf = (key) => (state.drafts && state.drafts[key]) || {}
   const card = el('section', 'card panel')
   card.id = 'sec-endpoints'
-  card.appendChild(el('h3', null, t('api', 'sectionEndpoints')))
+  card.appendChild(el('h2', null, t('api', 'sectionEndpoints')))
   card.appendChild(el('p', 'lede', t('api', 'endpointsBody')))
 
   for (const group of endpointGroups) {
     const wrap = el('div', 'endpoint-group')
-    wrap.appendChild(el('h4', null, t('api', group.groupKey)))
+    wrap.appendChild(el('h3', null, t('api', group.groupKey)))
     const scroll = el('div', 'table-scroll')
     const table = el('table', 'docs-table endpoints')
     const thead = el('thead')
@@ -146,7 +146,7 @@ function buildEndpoints(state, actions) {
 function buildErrors() {
   const card = el('section', 'card panel')
   card.id = 'sec-errors'
-  card.appendChild(el('h3', null, t('api', 'sectionErrors')))
+  card.appendChild(el('h2', null, t('api', 'sectionErrors')))
   card.appendChild(el('p', 'lede', t('api', 'errorsBody')))
   const scroll = el('div', 'table-scroll')
   const table = el('table', 'docs-table')

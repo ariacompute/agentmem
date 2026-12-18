@@ -85,6 +85,10 @@
   只走 `Authorization` 头，写端点需显式确认。
 - 🎨 **Web 渲染检查（impeccable）**：`make web-audit` 做源码级扫描，
   `bun run audit:live` 做元素级检查；保持单色、对比度与无「AI 痕迹」样式。
+  另用 `impeccable detect --cdp` 对四个视图补跑渲染态检查，修复源码级漏报的
+  50 个元素级 finding：功能文字提到 11/12px、文档正文限宽 `66ch`、
+  表格容器去边框消除卡片嵌套、docs 标题层级改为连续的 h1→h2→h3；
+  primary finding 归零，仅余 1 条非阻塞建议，内嵌 `dist` 已重建。
 - ⚙️ **`.env` 配置**：唯一 gitignored 配置文件，闭白名单 + 进程环境覆盖；
   Compose 同时用它做插值与 `env_file`。
 - 🔐 **安全加固（不兼容变更）**：Bearer 令牌只存 SHA-256 摘要，七权限覆盖 28 条路由；
