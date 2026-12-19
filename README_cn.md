@@ -528,7 +528,7 @@ go run ./cmd/agentmem eval --dataset testdata/eval.jsonl --k 5
 `web/` 是零运行时依赖的原生 ES module 控制台，包含四个视图：**状态**（健康状态 + 最近路由决策）、**API 文档**（全部 28 个 HTTP method + path 组合、请求/响应样例、通用约定与错误码）、**图谱**（索引新鲜度、节点检索、血缘、邻域探索与可回答性）与 **备份**（调度状态、归档表与下载、立即备份、上传、带二次确认的恢复表单与报告）。
 
 - **由二进制托管**：Vite 把 `web/` 直接打包输出到 `internal/webui/dist`，`//go:embed` 把该目录编进 `agentmem`，`serve` 用 `GET /` 返回页面、`/assets/*` 返回带哈希的产物。不再需要反向代理的 document root 或第二个进程，也不依赖运行时 JS。
-- **构建标记**：页脚在标语左侧显示来自 `GET /healthz` 的 `<tag>[@<7-char commit>]`；`version` 公开，但精确 `commit` 属于构建指纹——开启鉴权时只有带 Bearer 令牌的健康探针能拿到，因此匿名访问控制台只显示 tag（无认证的开发/离线部署仍保留完整标记）。发布归档与容器镜像写入精确发布 tag，`make build` 只在 HEAD 正好是 tag 时写入，否则构建为 `dev`。`dev`/`unknown` 是哨兵值，未打戳构建不渲染该行。
+- **构建标记**：页脚在标语左侧显示来自 `GET /healthz` 的 `<tag>[@<7-char commit>]`；`version` 公开，但精确 `commit` 属于构建指纹——开启鉴权时只有带 Bearer 令牌的健康探针能拿到，因此匿名访问控制台只显示 tag（无认证的开发/离线部署仍保留完整标记）。控制台状态加载器会把已保存的令牌一并发给 `/healthz` 与 `/v1/decisions`，所以带令牌时页脚显示完整标记。发布归档与容器镜像写入精确发布 tag，`make build` 只在 HEAD 正好是 tag 时写入，否则构建为 `dev`。`dev`/`unknown` 是哨兵值，未打戳构建不渲染该行。
 - **可关闭**：`AGENTMEM_CONSOLE_ENABLED=false` 在配置层关掉控制台，`GET /` 与 `/assets/*` 在通过鉴权后返回 JSON `404`（鉴权开启时未带令牌仍先得到 `401`），28 条 API 路由、权限矩阵、限流与 `GET /healthz` 均不变。服务只需要 API 面时使用它。
 - **文档页可直接试调用**：展开任意端点即出现内联工作区——可编辑查询参数与 JSON 请求体，一键发出真实的同源请求，随后展示状态码、耗时、响应头子集与美化后的响应体。写操作（`POST /v1/knowledge`、`POST /v1/migrate`、`POST /v1/computations`、`PUT /v1/graph/node`、`POST /v1/graph/index`、`POST /v1/graph/edges`）必须先显式确认。
 - **图谱视图**：`?view=graph` 打开图谱视图——索引新鲜度徽标（`fresh` / `stale` / `rebuilding`）、按关键词与节点类型过滤的结果列表、粘性详情面板（来源与血缘、属性、受批准计算摘要、出边/入边表格）、深度与方向有界的邻域探索，以及用原生 `<progress>` 表达覆盖率并并列缺口清单的可回答性面板。表格是查询容器：窄于 560px 时逐格注入列名并堆叠，滚动时表头始终粘住。
@@ -539,7 +539,8 @@ go run ./cmd/agentmem eval --dataset testdata/eval.jsonl --k 5
 - `?view=docs` 可直接打开 API 文档视图，`?view=graph` 直接打开图谱视图，`?view=backup` 直接打开备份视图。
 - 方法、路径、字段名与 JSON 样例在所有语言下逐字呈现，仅说明文字翻译；端点数据与 `internal/handlers/http.go` 保持一致。
 - 控制台页面与 `GET /healthz` 一样公开，但页面内发起的 API 调用仍需令牌。其 CSP 响应头由服务端在启动时基于内嵌页面现算（`script-src 'self'` 加内联主题脚本的 SHA-256），因此摘要不会漂移；JSON 响应仍保持 `default-src 'none'`。`web/index.html` 里的 meta 保留为纯静态托管时的兜底，`web/tests/security.test.mjs` 继续校验它。
-- Web 渲染质量使用 [impeccable][impeccable-link] 检查，单色不变式保持不变；`.notice` 的侧边强调边框作为已知「AI 痕迹」被刻意避免。
+- 控制台源码只经 DOM 节点渲染：`web/tests/security.test.mjs` 先剥离注释、字符串/模板文本与正则字面量，再扫描 `web/src/**` 中的 `innerHTML` / `outerHTML` / `insertAdjacentHTML` / `document.write` / `writeln` sink（含计算属性键与裸调用）并逐条报告行号；注释或字符串中提及不会误报。
+- Web 渲染质量使用 [impeccable][impeccable-link] 检查，单色不变式保持不变；`.notice` 的侧边强调边框作为已知「AI 痕迹」被刻意避免。v13 的元素级清理（功能文字 ≥11px、失败详情 ≥12px、docs 正文 `66ch`、无边框滚动容器、h1→h2→h3 大纲）以 CSS/DOM 断言固定在 `web/tests/style.test.mjs`，该断言解析完整级联（含嵌套 `@media` / `@container` 的全部匹配规则，按 `!important`、特指度与源序排序），后置覆盖规则无法绕过。
 
 ```bash
 # 源码级检查（无需浏览器）

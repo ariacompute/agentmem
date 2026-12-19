@@ -149,27 +149,255 @@ describe('light and dark themes', () => {
 // heading outline. The source audit (`bun run audit`) cannot see any of these;
 // these assertions make the cleaned-up result a CI gate instead of a one-off
 // manual check. They run with the normal `bun test` suite in CI (ci.yml).
+//
+// The checks resolve the cascade instead of reading the first matching rule:
+// every selector that can target the element is collected (including rules
+// nested in @media / @container), ordered by !important, specificity and
+// source order, and the final winning value is asserted. Appending an
+// overriding rule at the end of the stylesheet therefore breaks the gate just
+// like editing the original rule does.
 describe('element-level rendering invariants', () => {
   const css = readFileSync(join(SRC, 'style.css'), 'utf8')
   const docs = readFileSync(join(SRC, 'views/docs.js'), 'utf8')
   const main = readFileSync(join(SRC, 'main.js'), 'utf8')
 
-  // A selector may share a rule with others, so match whole comma-separated
-  // selector lists rather than a substring that could hit a different class.
-  function declarationsFor(selector) {
-    for (const rule of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
-      const selectors = rule[1].split(',').map((part) => part.trim())
-      if (selectors.includes(selector)) return rule[2]
+  function parseDeclarations(block) {
+    const out = []
+    for (const raw of block.split(';')) {
+      const colon = raw.indexOf(':')
+      if (colon < 0) continue
+      const prop = raw.slice(0, colon).trim().toLowerCase()
+      if (!prop) continue
+      let value = raw.slice(colon + 1).trim()
+      let important = false
+      if (/!important\s*$/i.test(value)) {
+        important = true
+        value = value.replace(/!important\s*$/i, '').trim()
+      }
+      if (value) out.push({ prop, value, important })
     }
-    return null
+    return out
+  }
+
+  // Parse nested at-rules (@media, @container) into their inner style rules;
+  // @keyframes blocks hold percentage selectors, not element rules.
+  function parseRules(source) {
+    const clean = source.replace(/\/\*[\s\S]*?\*\//g, (comment) =>
+      comment.replace(/[^\n]/g, ' '),
+    )
+    const rules = []
+    let i = 0
+    const parseBlock = () => {
+      while (i < clean.length) {
+        while (i < clean.length && /\s/.test(clean[i])) i += 1
+        if (i >= clean.length) return
+        if (clean[i] === '}') {
+          i += 1
+          return
+        }
+        if (clean[i] === '@') {
+          let j = i
+          while (j < clean.length && clean[j] !== '{' && clean[j] !== ';') j += 1
+          if (j >= clean.length) {
+            i = j
+            return
+          }
+          const prelude = clean.slice(i, j)
+          if (clean[j] === ';') {
+            i = j + 1
+            continue
+          }
+          i = j + 1
+          if (/^@keyframes\b/i.test(prelude)) {
+            let depth = 1
+            while (i < clean.length && depth > 0) {
+              if (clean[i] === '{') depth += 1
+              else if (clean[i] === '}') depth -= 1
+              i += 1
+            }
+            continue
+          }
+          parseBlock()
+          continue
+        }
+        let j = i
+        while (j < clean.length && clean[j] !== '{' && clean[j] !== '}') j += 1
+        if (j >= clean.length) {
+          i = j
+          return
+        }
+        if (clean[j] === '}') {
+          i = j + 1
+          continue
+        }
+        const selectorText = clean.slice(i, j).trim()
+        i = j + 1
+        let k = i
+        while (k < clean.length && clean[k] !== '}') k += 1
+        const block = clean.slice(i, k)
+        i = k + 1
+        rules.push({
+          selectors: selectorText
+            .split(',')
+            .map((part) => part.trim())
+            .filter(Boolean),
+          declarations: parseDeclarations(block),
+        })
+      }
+    }
+    parseBlock()
+    return rules
+  }
+
+  function lastCompound(selector) {
+    let depth = 0
+    let start = 0
+    for (let i = 0; i < selector.length; i += 1) {
+      const ch = selector[i]
+      if (ch === '[' || ch === '(') depth += 1
+      else if (ch === ']' || ch === ')') depth -= 1
+      else if (depth === 0 && /[\s>+~]/.test(ch)) start = i + 1
+    }
+    return selector.slice(start).trim()
+  }
+
+  function descriptor(selector) {
+    const compound = lastCompound(selector)
+    const tagMatch = compound.match(/^([a-zA-Z][\w-]*|\*)/)
+    const tag =
+      tagMatch && tagMatch[1] !== '*' ? tagMatch[1].toLowerCase() : null
+    const classes = [...compound.matchAll(/\.([\w-]+)/g)].map((m) => m[1])
+    return { tag, classes }
+  }
+
+  // The tags and extra classes each invariant target is rendered with in
+  // web/src; generic tag rules or combined-class rules only apply when they
+  // can match the real element.
+  const TARGET_TAGS = {
+    '.index-title': ['div'],
+    '.try-title': ['span'],
+    '.try-badge': ['span'],
+    '.detail-label': ['div', 'label'],
+    '.failure-detail': ['p'],
+    '.docs-content p': ['p'],
+    '.table-scroll': ['div'],
+  }
+  const TARGET_EXTRA_CLASSES = {
+    '.try-badge': ['chip'],
+    '.detail-label': ['mono'],
+    '.failure-detail': ['mono'],
+    '.docs-content p': ['lede', 'note'],
+  }
+
+  function targetDescriptor(selector) {
+    const desc = descriptor(selector)
+    const tags = TARGET_TAGS[selector] || (desc.tag ? [desc.tag] : [])
+    const extra = TARGET_EXTRA_CLASSES[selector] || []
+    return { tags, classes: [...desc.classes, ...extra] }
+  }
+
+  function targets(selector, target) {
+    const compound = lastCompound(selector)
+    if (/::|:(?:before|after|first-line|first-letter)\b/i.test(compound)) return false
+    const desc = descriptor(compound)
+    if (desc.tag && !target.tags.includes(desc.tag)) return false
+    for (const cls of desc.classes) {
+      if (!target.classes.includes(cls)) return false
+    }
+    return true
+  }
+
+  function specificity(selector) {
+    const ids = (selector.match(/#[\w-]+/g) || []).length
+    const attrs = (selector.match(/\[[^\]]+\]/g) || []).length
+    const classes = (selector.match(/\.[\w-]+/g) || []).length
+    const pseudos = (selector.match(/:(?!:)[\w-]+/g) || []).length
+    const stripped = selector
+      .replace(/\[[^\]]*\]/g, ' ')
+      .replace(/#[\w-]+/g, ' ')
+      .replace(/\.[\w-]+/g, ' ')
+      .replace(/(?<!:):[\w-]+(?:\([^)]*\))?/g, ' ')
+      .replace(/::[\w-]+/g, ' ')
+    const types = (stripped.match(/\b[a-zA-Z][\w-]*\b/g) || []).length +
+      (stripped.match(/\*/g) || []).length
+    return [ids, attrs + classes + pseudos, types]
+  }
+
+  function compareSpecificity(a, b) {
+    for (let i = 0; i < 3; i += 1) {
+      if (a[i] !== b[i]) return a[i] - b[i]
+    }
+    return 0
+  }
+
+  function entriesFor(selector) {
+    const target = targetDescriptor(selector)
+    const entries = []
+    let order = 0
+    for (const rule of parseRules(css)) {
+      let best = null
+      for (const candidate of rule.selectors) {
+        if (!targets(candidate, target)) continue
+        const spec = specificity(candidate)
+        if (!best || compareSpecificity(spec, best) > 0) best = spec
+      }
+      if (!best) continue
+      for (const declaration of rule.declarations) {
+        entries.push({ ...declaration, specificity: best, order: order++ })
+      }
+    }
+    return entries
+  }
+
+  function compareDeclarations(a, b) {
+    if (a.important !== b.important) return a.important ? 1 : -1
+    const spec = compareSpecificity(a.specificity, b.specificity)
+    if (spec !== 0) return spec
+    return a.order - b.order
+  }
+
+  function winning(entries, props) {
+    let best = null
+    for (const entry of entries) {
+      if (!props.includes(entry.prop)) continue
+      if (!best || compareDeclarations(entry, best) > 0) best = entry
+    }
+    return best
+  }
+
+  function finalStyles(selector) {
+    const entries = entriesFor(selector)
+    const winners = new Map()
+    for (const entry of entries) {
+      const current = winners.get(entry.prop)
+      if (!current || compareDeclarations(entry, current) > 0) {
+        winners.set(entry.prop, entry)
+      }
+    }
+    return { entries, winners }
   }
 
   function fontSize(selector) {
-    const block = declarationsFor(selector)
-    assert.ok(block !== null, `${selector} has no style block`)
-    const match = block.match(/font-size:\s*(\d+)px/)
-    assert.ok(match, `${selector} has no explicit px font-size`)
+    const value = finalStyles(selector).winners.get('font-size')?.value
+    assert.ok(value, `${selector} has no explicit font-size`)
+    const match = /^(\d+(?:\.\d+)?)px$/.exec(value.trim())
+    assert.ok(match, `${selector} font-size must be an explicit px value, got "${value}"`)
     return Number(match[1])
+  }
+
+  function drawsBorder(prop, value) {
+    const normalized = value.trim().toLowerCase()
+    if (!normalized) return false
+    if (/radius/.test(prop)) {
+      return !/^(?:0+(?:\.0+)?(?:px|rem|em|%|ch)?|none)(?:\s|$)/.test(normalized)
+    }
+    if (prop.endsWith('-color')) return normalized !== 'transparent'
+    if (prop.endsWith('-style')) return !/^(?:none|hidden)(?:\s|$)/.test(normalized)
+    const tokens = normalized.split(/\s+/)
+    if (tokens.some((token) => /^(?:none|hidden)$/.test(token))) return false
+    return !tokens.some((token) =>
+      /^0+(?:\.0+)?(?:px|rem|em|pt|%|ch|vw|vh)?$/.test(token),
+    )
   }
 
   it('keeps functional text at 11px or larger', () => {
@@ -183,15 +411,29 @@ describe('element-level rendering invariants', () => {
   })
 
   it('bounds docs prose width so lines stay readable', () => {
-    const block = declarationsFor('.docs-content p')
-    assert.ok(block !== null, '.docs-content p has no style block')
-    assert.match(block, /max-width:\s*66ch/)
+    const { entries } = finalStyles('.docs-content p')
+    const bound = winning(entries, ['max-width', 'max-inline-size'])
+    assert.ok(bound, '.docs-content p has no max-width rule')
+    assert.equal(
+      bound.value.replace(/\s+/g, ''),
+      '66ch',
+      `.docs-content p line width bound became ${bound.value}`,
+    )
   })
 
   it('keeps the scroll container borderless so it does not nest cards', () => {
-    const block = declarationsFor('.table-scroll')
-    assert.ok(block !== null, '.table-scroll has no style block')
-    assert.equal(/border(?:-radius)?\s*:/.test(block), false, '.table-scroll reintroduced a border')
+    const { winners } = finalStyles('.table-scroll')
+    const border = [...winners.entries()].filter(
+      ([prop]) =>
+        /^border/.test(prop) &&
+        !/^border-(?:collapse|spacing)$/.test(prop) &&
+        drawsBorder(prop, winners.get(prop).value),
+    )
+    assert.deepEqual(
+      border.map(([prop, entry]) => `${prop}: ${entry.value}`),
+      [],
+      '.table-scroll reintroduced a border',
+    )
   })
 
   it('keeps a continuous h1 → h2 → h3 heading outline in the docs view', () => {

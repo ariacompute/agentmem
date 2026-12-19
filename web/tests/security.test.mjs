@@ -118,13 +118,36 @@ describe('content security policy', () => {
 // trip it. Comments and string/template text are blanked (newlines kept), and
 // template `${…}` expressions stay live code because a real sink call can live
 // there. Every finding carries its line number so the fix lands in one edit.
+const SINK_PROPERTY_NAMES = new Set([
+  'innerHTML',
+  'outerHTML',
+  'insertAdjacentHTML',
+  'write',
+  'writeln',
+])
+
 function maskNonCode(source) {
   const out = Array.from(source)
   const blank = (i) => {
     if (out[i] !== '\n' && out[i] !== '\r') out[i] = ' '
   }
   const stack = [{ mode: 'code' }]
+  const REGEX_PREFIX = new Set([
+    '', '(', '[', '{', ',', '=', ':', ';', '!', '&', '|', '?',
+    '+', '-', '*', '%', '^', '~', '<', '>', '/',
+  ])
+  const REGEX_KEYWORDS = new Set([
+    'return', 'typeof', 'instanceof', 'in', 'of', 'new', 'delete',
+    'void', 'throw', 'case', 'do', 'else', 'yield', 'await',
+  ])
+  let prev = ''
+  let word = ''
+  let bracketAfterExpression = false
   let i = 0
+  const resetWord = (p) => {
+    word = ''
+    prev = p
+  }
   while (i < source.length) {
     const top = stack[stack.length - 1]
     const c = source[i]
@@ -161,6 +184,7 @@ function maskNonCode(source) {
         blank(i)
         i += 1
         stack.pop()
+        resetWord(')')
         continue
       }
       blank(i)
@@ -181,6 +205,7 @@ function maskNonCode(source) {
         blank(i)
         i += 1
         stack.pop()
+        resetWord(')')
         continue
       }
       if (c === '$' && d === '{') {
@@ -188,6 +213,47 @@ function maskNonCode(source) {
         blank(i + 1)
         i += 2
         stack.push({ mode: 'code', inTemplate: true, depth: 0 })
+        resetWord('{')
+        continue
+      }
+      blank(i)
+      i += 1
+      continue
+    }
+    // A regex literal can contain quotes and slashes; blank it so they never
+    // start a phantom string or comment. Character classes keep `/` literal.
+    if (top.mode === 'regex') {
+      if (c === '\\') {
+        blank(i)
+        i += 1
+        if (i < source.length) {
+          blank(i)
+          i += 1
+        }
+        continue
+      }
+      if (c === '\n' || c === '\r') {
+        stack.pop()
+        continue
+      }
+      if (c === '[') {
+        top.inClass = true
+        blank(i)
+        i += 1
+        continue
+      }
+      if (c === ']') {
+        top.inClass = false
+        blank(i)
+        i += 1
+        continue
+      }
+      if (c === '/' && !top.inClass) {
+        blank(i)
+        i += 1
+        while (i < source.length && /[a-z]/i.test(source[i])) i += 1
+        stack.pop()
+        resetWord(')')
         continue
       }
       blank(i)
@@ -209,29 +275,70 @@ function maskNonCode(source) {
       stack.push({ mode: 'block-comment' })
       continue
     }
+    if (c === '/' && (REGEX_PREFIX.has(prev) || REGEX_KEYWORDS.has(word))) {
+      blank(i)
+      i += 1
+      stack.push({ mode: 'regex', inClass: false })
+      resetWord('')
+      continue
+    }
     if (c === "'" || c === '"') {
+      // A computed member key like node['innerHTML'] is real code, not a
+      // string mention: keep that exact property string so the sink pattern
+      // can see it, but only when the bracket follows an expression (an array
+      // literal such as ['innerHTML'] is still just a string mention).
+      const literal = source.slice(i).match(/^(['"])([\w-]+)\1(\s*\])/)
+      if (
+        prev === '[' &&
+        bracketAfterExpression &&
+        literal &&
+        SINK_PROPERTY_NAMES.has(literal[2])
+      ) {
+        i += literal[0].length - literal[3].length
+        resetWord(')')
+        continue
+      }
       blank(i)
       i += 1
       stack.push({ mode: 'string', quote: c })
+      resetWord('')
       continue
     }
     if (c === '`') {
       blank(i)
       i += 1
       stack.push({ mode: 'template' })
+      resetWord('')
       continue
     }
     if (top.inTemplate && c === '{') {
       top.depth += 1
+      resetWord(c)
       i += 1
       continue
     }
     if (top.inTemplate && c === '}') {
       blank(i)
       i += 1
-      if (top.depth === 0) stack.pop()
-      else top.depth -= 1
+      if (top.depth === 0) {
+        stack.pop()
+        resetWord(')')
+      } else {
+        top.depth -= 1
+        resetWord(c)
+      }
       continue
+    }
+    if (/\s/.test(c)) {
+      i += 1
+      continue
+    }
+    if (/[A-Za-z0-9_$]/.test(c)) {
+      word += c
+      prev = c
+    } else {
+      if (c === '[') bracketAfterExpression = /[\w$)\]'"`]/.test(prev)
+      resetWord(c)
     }
     i += 1
   }
@@ -239,7 +346,7 @@ function maskNonCode(source) {
 }
 
 const SINK_USE =
-  /\.\s*(?:innerHTML|outerHTML)\b|\.\s*insertAdjacentHTML\s*\(|\bdocument\s*\.\s*write\s*\(/g
+  /\.\s*(?:innerHTML|outerHTML)\b|(?<=[\w$)\]'"`])\s*\[\s*['"](?:innerHTML|outerHTML)['"]\s*\]|\bdocument\s*\.\s*write(?:ln)?\s*\(|\bdocument\s*\[\s*['"](?:write|writeln)['"]\s*\]\s*\(|\binsertAdjacentHTML\s*\(|(?<=[\w$)\]'"`])\s*\[\s*['"]insertAdjacentHTML['"]\s*\]\s*\(/g
 
 /** Every markup-parsing sink *use* in executable code, with a 1-based line. */
 function domSinkUses(source) {
@@ -286,6 +393,43 @@ describe('DOM sink scanner', () => {
       { line: 3, text: '.outerHTML' },
       { line: 4, text: 'document.write(' },
     ])
+  })
+
+  it('reports writeln, computed keys, regex-looking quotes and bare calls', () => {
+    const src = [
+      'document.writeln("x")',
+      "node['innerHTML'] = v",
+      'node["outerHTML"] = v',
+      "document['write']('x')",
+      "el['insertAdjacentHTML']('beforeend', v)",
+      'insertAdjacentHTML("beforeend", v)',
+      "const re = /['\"]/; node.innerHTML = v",
+      'const re2 = /[/]/g; document.write("x")',
+    ].join('\n')
+    assert.deepEqual(
+      domSinkUses(src).map((use) => [use.line, use.text]),
+      [
+        [1, 'document.writeln('],
+        [2, "['innerHTML']"],
+        [3, '["outerHTML"]'],
+        [4, "document['write']("],
+        [5, "['insertAdjacentHTML']("],
+        [6, 'insertAdjacentHTML('],
+        [7, '.innerHTML'],
+        [8, 'document.write('],
+      ],
+    )
+  })
+
+  it('does not report computed names that are only array literals or strings', () => {
+    const src = [
+      "const key = 'innerHTML'",
+      "const keys = ['innerHTML', \"outerHTML\"]",
+      "const label = \"node['innerHTML'] = v\"",
+      "const obj = { ['outerHTML']: 1 }",
+      'export default keys',
+    ].join('\n')
+    assert.deepEqual(domSinkUses(src), [])
   })
 
   it('does not report a bare word that is not a property or call', () => {

@@ -1,6 +1,8 @@
-// Status snapshot loader. The two probes are independent: /healthz is public
-// and defines service health, while /v1/decisions needs a bearer token. A
-// missing or rejected token must not turn a healthy service into a failed card.
+// Status snapshot loader. The two probes are independent: /healthz defines
+// service health and is public, while /v1/decisions needs a bearer token.
+// Both receive the same token when one is present so the health snapshot can
+// include the exact build commit; a missing or rejected token must not turn a
+// healthy service into a failed card.
 import { t } from '../lib/i18n.js'
 
 const HEALTH_PATH = '/healthz'
@@ -44,7 +46,7 @@ function buildLabel(health) {
 export async function loadStatusSnapshot(fetchImpl = globalThis.fetch, token = '') {
   const authorized = token ? { headers: { Authorization: `Bearer ${token}` } } : undefined
   const [healthResult, decisionsResult] = await Promise.allSettled([
-    readJson(fetchImpl, HEALTH_PATH),
+    readJson(fetchImpl, HEALTH_PATH, authorized),
     readJson(fetchImpl, DECISIONS_PATH, authorized),
   ])
 

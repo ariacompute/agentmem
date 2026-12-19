@@ -64,10 +64,11 @@ describe('status snapshot', () => {
     assert.equal(snapshot.healthError, '')
     assert.deepEqual(snapshot.decisions, [])
     assert.equal(snapshot.decisionsError, t('shell', 'decisionsAuth'))
+    assert.equal(seen[0][1], undefined, 'an empty token must not be sent to health')
     assert.equal(seen[1][1], undefined, 'an empty token must not be sent')
   })
 
-  it('keeps decisions when health fails and sends a present token only to the API', async () => {
+  it('keeps decisions when health fails and sends a present token to both probes', async () => {
     const { loadStatusSnapshot } = await import('../src/views/status-loader.js')
     const { t } = await import('../src/lib/i18n.js')
     const seen = []
@@ -83,7 +84,7 @@ describe('status snapshot', () => {
     assert.equal(snapshot.healthError, t('shell', 'apiError') + t('shell', 'badStatus'))
     assert.equal(snapshot.decisions[0].concept_id, 'concepts/example')
     assert.equal(snapshot.decisionsError, '')
-    assert.equal(seen[0][1], undefined, 'the public health probe stays anonymous')
+    assert.equal(seen[0][1].headers.Authorization, 'Bearer probe-token')
     assert.equal(seen[1][1].headers.Authorization, 'Bearer probe-token')
   })
 

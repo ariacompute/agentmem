@@ -162,8 +162,10 @@ upward import: `internal/auth` (consumed by `handlers` / `cli`),
   `web/` source (no browser required) and then `bun test tests/style.test.mjs`;
   the "element-level rendering invariants" block there guards the v13 cleanup
   (11px functional-text floor, 12px failure detail, docs `max-width: 66ch`,
-  borderless `.table-scroll`, h1→h2→h3 heading outline) so a CSS/JS edit cannot
-  silently regress it. That block also runs with the full `bun test` in CI. The
+  borderless `.table-scroll`, h1→h2→h3 heading outline) by resolving the CSS
+  cascade (all matching rules including nested `@media` / `@container`,
+  `!important`, specificity and source order) instead of reading the first
+  matching block, so a later overriding CSS/JS edit cannot silently regress it. That block also runs with the full `bun test` in CI. The
   CLI version is pinned exactly in `web/package.json` (`devDependencies`,
   mirrored in `bun.lock`); never run `impeccable@latest` — CI installs from the
   lockfile and then runs `bun run audit`. The full browser pass — live contrast,
