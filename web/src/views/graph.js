@@ -315,6 +315,7 @@ export function renderGraph(host, state, actions) {
     const active = state.direction === value
     const btn = button(value, `seg${active ? ' active' : ''}`, () => actions.onDirection(value))
     btn.setAttribute('aria-pressed', active ? 'true' : 'false')
+    btn.setAttribute('data-focus-key', `seg:direction:${value}`)
     directions.appendChild(btn)
   }
   controls.appendChild(directions)
@@ -331,6 +332,7 @@ export function renderGraph(host, state, actions) {
       const active = state.activeEdgeTypes.includes(type)
       const chip = button(type, `chip mono${active ? ' active' : ''}`, () => actions.onEdgeType(type))
       chip.setAttribute('aria-pressed', active ? 'true' : 'false')
+      chip.setAttribute('data-focus-key', `seg:edge:${type}`)
       filters.appendChild(chip)
     }
     neighbours.appendChild(filters)

@@ -51,6 +51,24 @@ describe('copy fallback', () => {
     }
   })
 
+  it('localises the decisions bearer-token notice in every language', () => {
+    // A 401/403 on /v1/decisions shows this key in the status card. It must be
+    // a real translation in every locale, never the Chinese source or English
+    // leaking through the fallback.
+    const source = '最近决策需要 Bearer 令牌'
+    for (const [code] of LANGUAGES) {
+      const line = shellCopy[code].decisionsAuth
+      assert.ok(line, `${code}: decisionsAuth is missing`)
+      if (code === 'en') continue
+      if (code === 'zh') {
+        assert.equal(line, source, 'zh must keep the source wording')
+        continue
+      }
+      assert.notEqual(line, source, `${code}: decisionsAuth leaked the Chinese source`)
+      assert.notEqual(line, shellCopy.en.decisionsAuth, `${code}: decisionsAuth fell back to English`)
+    }
+  })
+
   it('falls back to English for an unsupported language', () => {
     for (const [name, copy] of Object.entries(PROSE)) {
       const table = resolve(copy, 'nl')

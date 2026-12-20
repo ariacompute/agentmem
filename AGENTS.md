@@ -143,6 +143,21 @@ upward import: `internal/auth` (consumed by `handlers` / `cli`),
   All 13 languages need real translations in `web/src/lib/copy/`; methods,
   paths, field names, status codes and JSON samples are machine data and are
   never translated.
+- **One adaptive layout serves PC and mobile browsers.** The desktop top bar
+  stays compact; at ≤620px it folds into two rows (brand plus refresh/language/theme
+  above, four full-width tabs below) and `--topbar-h` rises from 62px to 104px so
+  the sticky offset and `.main` min-height stay in step. Tabs and icon buttons keep
+  a 44px target, extended to coarse-pointer tablets/touch laptops while fine-pointer
+  PCs stay compact; `viewport-fit=cover` plus `env(safe-area-inset-*)` handles
+  notched screens and page height / clamped panels use `dvh` with `vh` fallbacks.
+  Narrow card tables drop their internal `max-block-size` and `overflow` so they
+  flow with the page rather than nesting a scrollbar — a container cannot style
+  itself via `@container`, so that reset lives in `@media (max-width: 620px)`.
+  Because `render()` rebuilds the whole tree, controls carry a stable
+  `data-focus-key` and focus is restored after each rebuild. `web/tests/style.test.mjs`
+  pins the breakpoint, touch targets, table flow and viewport meta;
+  `web/tests/copy-fallback.test.mjs` pins that every locale's `decisionsAuth` is a
+  real translation, never the Chinese source or an English fallback.
 - **The console is a public page; the API is not.** `GET /` and `/assets/*` are
   anonymous like `GET /healthz` (`handlers.Console.Public` is the closed
   allowlist). Every attempt to call the API from the page still needs a bearer

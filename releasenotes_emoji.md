@@ -78,6 +78,7 @@
 - 🌐 **Web 控制台（编入二进制）**：状态页、交互式 API 文档、图谱视图与备份视图；
   页脚显示 `tag@commit` 构建标记，图谱/备份加载失败给出所需 scope 与按序的修复步骤；
   `AGENTMEM_CONSOLE_ENABLED=false` 可在不重编译的前提下切成纯 API 部署。
+- 📱 **控制台 PC / 移动端双场景**：一套自适应布局同时服务桌面与手机——窄屏（≤620px）顶栏折为两行（品牌+操作在上，四个 tab 在下均分整行），tab 与图标按钮保持 44px 触控命中区，粗指针设备宽屏同样放大；`viewport-fit=cover` + 安全区适配刘海屏，`dvh` 回退，窄屏卡片表格取消内部限高与滚动消除双层滚动条，重渲染按 `data-focus-key` 归还键盘焦点；状态页「最近决策需要 Bearer 令牌」走 `decisionsAuth` 本地化键，13 语均有真实译文，非中文语言不回退中文原文；`style.test.mjs` / `copy-fallback.test.mjs` 固定为 CI 门禁。
 - 💾 **数据备份与恢复**：单文件 `.tar.gz`、逐成员校验、防穿越解包、`exact` / `merge`
   两种恢复、`serve` 定时备份与保留策略；发布用硬链接、同名 `409`，
   manifest 按路径/大小/mtime 缓存，读不出时标 `manifest_unreadable`。

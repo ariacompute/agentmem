@@ -156,7 +156,7 @@ coveragePathIgnorePatterns = ["tests/**"]
   动态 `import('../src/main.js?case=…')` 为每个场景取一份新模块实例。
 - **断言质量**：错误路径断言固定文案且不泄露请求 URL；归一化后的调用记录不把点击事件算作
   动作参数（`isEvent` 过滤），否则 `deepEqual` 只会比较事件对象。
-- **当前**：23 个 spec / 204 条用例，行与函数均为 100%。新增分支必须同时覆盖正常与异常路径。
+- **当前**：23 个 spec / 209 条用例，行与函数均为 100%。新增分支必须同时覆盖正常与异常路径。
   用例数在改动 `web/tests/**` 后要在这里同步；`web/tests/security.test.mjs` 除 CSP 断言外还对
   `web/src/**` 做源码扫描，先剥离注释、字符串/模板文本与正则字面量再匹配真正的 DOM sink 使用
   （含 `writeln`、计算属性键与裸 `insertAdjacentHTML`）并带行号，

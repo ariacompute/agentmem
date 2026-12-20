@@ -442,4 +442,28 @@ describe('element-level rendering invariants', () => {
     assert.match(docs, /el\('h3'/, 'docs subsections must be h3')
     assert.equal(/el\('h[4-6]'/.test(docs), false, 'docs must not skip back to a deeper heading')
   })
+
+  it('gives phone tabs and icon buttons a 44px touch target', () => {
+    for (const selector of ['.tab', '.icon-btn']) {
+      const minHeight = finalStyles(selector).winners.get('min-height')
+      assert.ok(minHeight, `${selector} has no min-height`)
+      assert.equal(minHeight.value.replace(/\s+/g, ''), 'var(--touch-min)')
+    }
+  })
+
+  it('reflows the phone top bar into two rows without a nested table scroll', () => {
+    const start = css.indexOf('@media (max-width: 620px)')
+    const end = css.indexOf('@media (pointer: coarse)')
+    assert.ok(start >= 0 && end > start, 'phone breakpoint block is missing')
+    const phone = css.slice(start, end)
+    assert.match(phone, /:root\s*\{[^}]*--topbar-h:\s*104px/, 'phone bar height is not raised')
+    assert.match(phone, /\.tabs\s*\{[^}]*grid-template-columns:\s*repeat\(4, minmax\(0, 1fr\)\)/, 'tabs are not a four-column grid')
+    assert.match(phone, /\.table-wrap\s*\{[^}]*max-block-size:\s*none/, 'card tables still clamp their height')
+    assert.match(phone, /\.table-wrap\s*\{[^}]*overflow:\s*visible/, 'card tables still scroll internally')
+  })
+
+  it('lets the viewport reach the notch safe area', () => {
+    const html = readFileSync(INDEX, 'utf8')
+    assert.match(html, /viewport-fit=cover/)
+  })
 })

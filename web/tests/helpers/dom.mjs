@@ -190,6 +190,10 @@ function selectorMatcher(selector) {
     const id = text.slice(1)
     return (node) => node.id === id
   }
+  if (text.startsWith('[') && text.endsWith(']')) {
+    const attr = text.slice(1, -1)
+    return (node) => node.getAttribute(attr) !== null
+  }
   const tag = text.toUpperCase()
   return (node) => node.tagName === tag
 }
@@ -237,6 +241,7 @@ export function installDom(options = {}) {
       return node
     },
     getElementById: (id) => registry.get(id) || null,
+    activeElement: null,
     addEventListener() {},
     removeEventListener() {},
   }

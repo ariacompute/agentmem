@@ -315,6 +315,7 @@ button:focus-visible {
 .main {
   max-width: 1180px;
   min-height: calc(100vh - var(--topbar-h) - 54px);
+  min-height: calc(100dvh - var(--topbar-h) - 54px);
   margin: 0 auto;
   padding: 28px 20px 40px;
 }
@@ -1018,6 +1019,11 @@ h1 {
   flex-wrap: wrap;
 }
 
+/* Keep anchored sections below the sticky bar; mobile uses a taller token. */
+.card[id^='sec-'] {
+  scroll-margin-block-start: calc(var(--topbar-h) + 16px);
+}
+
 /* --- RTL, responsive, motion ------------------------------------------- */
 [dir='rtl'] .brand-name,
 [dir='rtl'] h1 {
@@ -1076,17 +1082,70 @@ h1 {
   }
 }
 
+/* Phones: the bar becomes two rows — brand and actions on the first, the four
+ * section tabs on the second. A fixed --topbar-h keeps the sticky offset and
+ * .main's min-height in step with the taller bar. */
 @media (max-width: 620px) {
+  :root {
+    --topbar-h: 104px;
+  }
+
+  .topbar-inner {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-rows: auto auto;
+    align-content: center;
+    column-gap: 8px;
+    row-gap: 6px;
+    padding-inline: max(12px, env(safe-area-inset-left)) max(12px, env(safe-area-inset-right));
+  }
+
+  .brand {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
   .brand-name {
     display: none;
   }
 
+  .tabs {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 2px;
+    overflow-x: auto;
+  }
+
   .tab {
-    padding: 6px 10px;
+    min-inline-size: 0;
+    min-height: var(--touch-min);
+    padding: 6px 4px;
+    overflow: hidden;
+    text-align: center;
+    text-overflow: ellipsis;
+  }
+
+  .topbar-actions {
+    grid-column: 2;
+    grid-row: 1;
+    margin-inline-start: 0;
+  }
+
+  .icon-btn {
+    min-height: var(--touch-min);
   }
 
   .icon-btn span.label {
     display: none;
+  }
+
+  /* Cards stack via the container query below; let them flow with the page
+   * instead of trapping the reader in a second, nested scroll region. */
+  .table-wrap {
+    max-block-size: none;
+    overflow: visible;
   }
 
   .try-cred {
@@ -1106,6 +1165,15 @@ h1 {
 
   .try-send {
     width: 100%;
+  }
+}
+
+/* Touch devices: the primary controls keep a 44px target even on wide
+ * viewports (tablets, touch laptops), matching the phone breakpoint. */
+@media (pointer: coarse) {
+  .tab,
+  .icon-btn {
+    min-height: var(--touch-min);
   }
 }
 
@@ -1210,6 +1278,7 @@ button.chip {
     position: sticky;
     inset-block-start: calc(var(--topbar-h) + 16px);
     max-block-size: calc(100vh - var(--topbar-h) - 32px);
+    max-block-size: calc(100dvh - var(--topbar-h) - 32px);
     overflow: auto;
   }
 }
@@ -1253,6 +1322,7 @@ button.chip {
 .table-wrap {
   max-inline-size: 100%;
   max-block-size: min(460px, 70vh);
+  max-block-size: min(460px, 70dvh);
   overflow: auto;
   container-type: inline-size;
 }

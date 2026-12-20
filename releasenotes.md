@@ -91,6 +91,20 @@ and a rule-first smart router.
   (an unauthenticated request still gets `401` first while authentication is
   on), while the 28 API routes, the permission matrix, rate limiting and
   `GET /healthz` stay identical — an API-only deployment needs no rebuild.
+- **Console for PC and mobile**: one adaptive layout serves desktop and phone
+  browsers. At narrow widths (≤620px) the top bar folds into two rows — brand
+  and refresh/language/theme above, the four view tabs below sharing the full
+  row — while tabs and icon buttons keep a 44px touch target. Coarse-pointer
+  devices (tablets, touch laptops) get the same enlarged targets; fine-pointer
+  PCs stay compact. `viewport-fit=cover` pairs with safe-area insets for
+  notched screens, page height and clamped panels use `dvh` fallbacks, narrow
+  card tables drop their internal height cap and scroll to avoid a nested
+  scrollbar, and full re-renders return keyboard focus to the same
+  `data-focus-key` control. The status-page "recent decisions need a bearer
+  token" notice goes through the `decisionsAuth` localisation key: all 13
+  languages have a real translation and a non-Chinese locale never falls back
+  to the Chinese source. `style.test.mjs` and `copy-fallback.test.mjs` pin both
+  invariants as CI gates.
 - **Backup and restore**: one `.tar.gz` per run (`manifest.json` first, then
   `metadata.json` and `bundle.tar`) captures the OKF+Git bundle including `.git`
   history plus `concepts_meta`, `acl`, `engine_fingerprints` and

@@ -150,15 +150,15 @@ function buildTopbar() {
     ['backup', 'navBackup'],
   ]) {
     const label = id === 'graph' ? t('graph', key) : id === 'backup' ? t('backup', key) : t('shell', key)
-    tabs.appendChild(
-      button(label, `tab${view === id ? ' active' : ''}`, () => {
-        view = id
-        langMenuOpen = false
-        render()
-        if (id === 'graph' && !graphState.loaded) loadGraph()
-        if (id === 'backup' && !backupState.loaded) loadBackups()
-      }),
-    )
+    const tab = button(label, `tab${view === id ? ' active' : ''}`, () => {
+      view = id
+      langMenuOpen = false
+      render()
+      if (id === 'graph' && !graphState.loaded) loadGraph()
+      if (id === 'backup' && !backupState.loaded) loadBackups()
+    })
+    tab.setAttribute('data-focus-key', `tab:${id}`)
+    tabs.appendChild(tab)
   }
   inner.appendChild(tabs)
 
@@ -219,6 +219,9 @@ function buildFooter() {
 
 function render() {
   const scrollY = window.scrollY
+  // The shell rebuilds the whole tree on every action. Remember which control
+  // had focus so keyboard users land on the same control after the rebuild.
+  const focusKey = document.activeElement?.getAttribute?.('data-focus-key') ?? ''
   cleanupDocs()
   root.replaceChildren()
   root.appendChild(buildTopbar())
@@ -248,6 +251,14 @@ function render() {
     })
   }
   window.scrollTo(0, scrollY)
+  if (focusKey) {
+    for (const node of root.querySelectorAll('[data-focus-key]')) {
+      if (node.getAttribute('data-focus-key') === focusKey) {
+        node.focus?.({ preventScroll: true })
+        break
+      }
+    }
+  }
 }
 
 async function loadStatus() {

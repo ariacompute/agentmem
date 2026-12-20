@@ -154,6 +154,18 @@ describe('console shell actions', () => {
     assert.equal(calls.filter((call) => call === 'GET /healthz').length, 2)
   })
 
+  it('restores keyboard focus to the same keyed control after a full re-render', async () => {
+    const tab = findByText(app(), 'tab', 'Status')
+    assert.ok(tab)
+    assert.equal(tab.getAttribute('data-focus-key'), 'tab:status')
+    dom.document.activeElement = tab
+    tab.click()
+    const restored = findByAttr(app(), 'data-focus-key', 'tab:status')
+    assert.ok(restored, 'the keyed tab must survive the rebuild')
+    assert.equal(restored.focused, true, 'focus must return to the same control')
+    dom.document.activeElement = null
+  })
+
   it('opens the language menu and switches to French and back', async () => {
     const { setLang, getLang } = await import('../src/lib/i18n.js')
     findByAttr(app(), 'aria-label', 'Language').click()

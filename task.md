@@ -331,6 +331,19 @@
 - [x] Web 文档同步：13 语 `web/src/lib/copy/api-copy.js` 的 `epHealthz` 说明补上「鉴权开启时精确 commit 仅对 Bearer 令牌请求返回」，`docs/testing.md` 的 web 用例数 193 → 202 并补记两处新守卫；重建 `internal/webui/dist`（二次构建逐字节一致）。
 - [x] 验收：`go vet ./...`、`make cover`、`make e2e`、`cd web && bun test`、`bun run build`、`make validate`、`make check-boundaries`、`make check-trust-store`、`make web-audit` 全绿；`git diff --check` 干净。
 
+## 阶段 31 · 控制台 PC / 移动端双场景自适应
+
+目标：同一套自适应布局同时服务桌面与手机浏览器，修复窄屏顶栏溢出、触控命中区、表格双层滚动与重渲染丢焦点；并把「最近决策需要 Bearer 令牌」提示的本地化固定为门禁。
+
+- [x] 顶栏窄屏两行化：`web/src/style.css` 在 `@media (max-width: 620px)` 覆盖 `--topbar-h: 104px`，`.topbar-inner` 改两行网格，`.tabs` 改四列 grid 平分整行、长标签省略号兜底；`.topbar-actions` 归位第一行；`docs.js` 的 `READING_LINE = 160` 仍落在新顶栏高度之下，锚点滚动改用 `scroll-margin-block-start` 避开 sticky 顶栏。PC 与 621–900px 外观不变。
+- [x] 触控与目标排版：≤620px 与 `(pointer: coarse)` 下 `.tab` / `.icon-btn` 达到 `var(--touch-min)` 44px；`web/index.html` 的 viewport 增加 `viewport-fit=cover`，顶栏用 `env(safe-area-inset-*)` 适配刘海屏；`.main` / `.table-wrap` / 粘性详情面板增加 `dvh` 回退，保留 `vh` 声明。
+- [x] 消除表格双层滚动：窄屏卡片表格取消内部限高与滚动。容器无法被自身 `@container` 查询样式化，故该重置放在 `@media (max-width: 620px)` 的 `.table-wrap`（`max-block-size: none; overflow: visible`），而非计划初稿写的 `@container` 分支；`@container` 的表格重排与 `data-label` 保持不动。
+- [x] 重渲染焦点恢复：`web/src/main.js` 的 `render()` 在 `root.replaceChildren()` 前记录 `document.activeElement?.getAttribute('data-focus-key')`，重建后按 key 找回同一控件并 `focus({ preventScroll: true })`；tab 与 graph 的方向 / 关系类型控件带稳定 key。`web/tests/helpers/dom.mjs` 的假 DOM 补 `[attr]` 选择器与 `activeElement`，`console-shell-actions.test.mjs` 新增切换 tab 后焦点回归的断言。
+- [x] i18n 本地化：`decisionsAuth`（状态页 401/403 提示）在 `web/src/lib/copy/shell-copy.js` 的 13 语均有真实译文，渲染路径为 `status-loader.js` 的 `t('shell','decisionsAuth')`，无硬编码中文；`copy-fallback.test.mjs` 新增守卫，禁止非中文语言回退到中文原文或英文。浏览器实测 `?lang=de` / `?lang=ja` 显示对应译文。
+- [x] 门禁：`style.test.mjs` 新增三条不变量（44px 命中区、两行顶栏与表格无嵌套滚动、viewport-fit）；覆盖计数 204 → 209 条用例，行与函数仍 100%。
+- [x] 文档与产物：中英 README、三份 release notes、`docs/graph.md` 与 `AGENTS.md`、`requirements.md` 同步；重建 `internal/webui/dist`（二次构建逐字节一致）。
+- [x] 验收：`cd web && bun test`（209 通过 / 0 失败，100% 覆盖）、`bun run audit`、`bun run build`、`go build ./...` 全绿；Playwright 在 320/375/1280px 实测无横向溢出、tab 高度 44px、桌面顶栏仍 62px，无控制台错误。
+
 ## 验收
 
 ```bash
