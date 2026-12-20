@@ -160,7 +160,13 @@ upward import: `internal/auth` (consumed by `handlers` / `cli`),
   `data-focus-key` and focus is restored after each rebuild. `web/tests/style.test.mjs`
   pins the breakpoint, touch targets, table flow and viewport meta;
   `web/tests/copy-fallback.test.mjs` pins that every locale's `decisionsAuth` is a
-  real translation, never the Chinese source or an English fallback.
+  real translation, never the Chinese source or an English fallback. Status-page
+  notices are stored as machine-readable descriptors (`auth` / `badStatus` /
+  `api` plus a verbatim detail), never frozen prose: `renderStatus()` resolves
+  them through `t()` on every render, so `setLang()` re-renders the token hint in
+  the new language without another fetch. `web/tests/views-status.test.mjs` and
+  `web/tests/status-lang-switch.test.mjs` pin that the same snapshot renders in
+  the active language.
 - **The console is a public page; the API is not.** `GET /` and `/assets/*` are
   anonymous like `GET /healthz` (`handlers.Console.Public` is the closed
   allowlist). Every attempt to call the API from the page still needs a bearer

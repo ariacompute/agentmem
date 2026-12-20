@@ -105,8 +105,12 @@ and a rule-first smart router.
   baseline `.table-wrap` rule so it wins the cascade. The status-page "recent
   decisions need a bearer token" notice goes through the `decisionsAuth`
   localisation key: all 13 languages have a real translation and a non-Chinese
-  locale never falls back to the Chinese source. `style.test.mjs` and
-  `copy-fallback.test.mjs` pin these invariants as CI gates.
+  locale never falls back to the Chinese source. The snapshot stores that notice
+  as a machine-readable descriptor and the view resolves it through `t()` on
+  every render, so switching language updates the hint at once without another
+  fetch or a page refresh. `style.test.mjs`, `copy-fallback.test.mjs`,
+  `views-status.test.mjs` and `status-lang-switch.test.mjs` pin these invariants
+  as CI gates.
 - **Backup and restore**: one `.tar.gz` per run (`manifest.json` first, then
   `metadata.json` and `bundle.tar`) captures the OKF+Git bundle including `.git`
   history plus `concepts_meta`, `acl`, `engine_fingerprints` and

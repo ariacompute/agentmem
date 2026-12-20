@@ -355,6 +355,16 @@
 - [x] 文档：阶段 31 断点是 650px 同步；`AGENTS.md`、`requirements.md`、中英 `README.md`、`docs/graph.md`、`docs/testing.md` 同步 620→650、表格重置级联、`font` 简写、模板字面量计算键与用例数。
 - [x] 产物与验收：`cd web && bun run build` 重建 `internal/webui/dist`；`cd web && bun test` 210 通过 / 0 失败（209 → 210，行与函数仍 100%）；验收命令见文末「验收」小节，追加 `bun test tests/style.test.mjs` / `bun test tests/security.test.mjs` 定向回归。
 
+## 阶段 33 · 状态页提示跟随语言动态切换
+
+目标：修复「最近决策需要 Bearer 令牌」提示只有在刷新页面后才变为正确语言的问题，让状态页两条探针提示在切换语言时随整页重渲染即时更新，且不产生额外抓取。
+
+- [x] 根因：`loadStatusSnapshot()` 在抓取时用 `t()` 把 `decisionsAuth` / `apiError` / `badStatus` 烘成字符串写进 `statusState`；语言切换只触发 `onLangChange(() => render())`，状态里的旧译文未变，只有刷新重新抓取才会更新。
+- [x] 状态改机器可读：`status-loader.js` 的 `healthError` / `decisionsError` 改为描述符（`auth` / `badStatus` / `api` + 原文 detail）或 `null`；`readJson()` 抛机器码 `badStatus` 而非译文；服务端原文逐字保留，不在状态中冻结任何文案。`main.js` 的 `statusState` 两个字段改 `null` 初值。
+- [x] 渲染时本地化：`status.js` 新增 `noticeText()`，每次 `renderStatus()` 都按当前语言经 `t()` 解析描述符；沿用 `api-errors.js` + `failure-notice.js` 既有的「存码、边缘本地化」模式。
+- [x] 回归用例：`views-status.test.mjs` 用同一份描述符分别在 en / de 下渲染并断言两条提示文案变化；新增 `status-lang-switch.test.mjs` 走真实壳层（`?lang=en` + 401 决策探针），断言 `setLang('de')` 后提示即时变德语且抓取次数不变；`status-loader.test.mjs` 断言描述符形状并补网络异常原文用例。全量 213 通过 / 0 失败、行与函数仍 100%。
+- [x] 文档与产物：`AGENTS.md`、`requirements.md`、三份 release notes 同步；`make web` 重建 `internal/webui/dist`（二次构建逐字节一致）。
+
 ## 验收
 
 ```bash

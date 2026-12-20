@@ -3,8 +3,11 @@
 // Both receive the same token when one is present so the health snapshot can
 // include the exact build commit; a missing or rejected token must not turn a
 // healthy service into a failed card.
-import { t } from '../lib/i18n.js'
-
+//
+// Notices are machine-readable descriptors, never prose: the status view
+// localises them at render time so a language switch re-renders the same error
+// in the new language without another fetch. The raw server detail stays
+// verbatim; only the copy keys are resolved by the view.
 const HEALTH_PATH = '/healthz'
 const DECISIONS_PATH = '/v1/decisions?limit=20'
 const TOKEN_STATUSES = new Set([401, 403])
@@ -12,15 +15,24 @@ const TOKEN_STATUSES = new Set([401, 403])
 async function readJson(fetchImpl, path, init) {
   const response = await fetchImpl(path, init)
   if (!response.ok) {
-    const error = new Error(t('shell', 'badStatus'))
+    const error = new Error('badStatus')
+    error.code = 'badStatus'
     error.status = response.status
     throw error
   }
   return (await response.json()) || {}
 }
 
-function messageOf(reason) {
-  return t('shell', 'apiError') + (reason && reason.message ? reason.message : '')
+/**
+ * Describes a rejected probe without localising it. `authStatuses` marks the
+ * decisions probe, where 401/403 means "needs a bearer token" rather than a
+ * generic API failure.
+ */
+function noticeOf(reason, authStatuses = false) {
+  if (!reason) return null
+  if (authStatuses && TOKEN_STATUSES.has(reason.status)) return { code: 'auth' }
+  if (reason.code === 'badStatus') return { code: 'badStatus' }
+  return { code: 'api', detail: String(reason.message || '') }
 }
 
 // The server stamps the release tag and revision at build time. This is
@@ -39,9 +51,10 @@ function buildLabel(health) {
 
 /**
  * Reads health and recent decisions with allSettled so one failure cannot hide
- * the other result. The returned strings are already localised; the caller
- * only decides which card displays them. The build label is derived from the
- * public health snapshot so it appears on every view, not just Status.
+ * the other result. The returned notices are machine-readable descriptors; the
+ * caller decides which card displays them and the view localises them. The
+ * build label is derived from the public health snapshot so it appears on
+ * every view, not just Status.
  */
 export async function loadStatusSnapshot(fetchImpl = globalThis.fetch, token = '') {
   const authorized = token ? { headers: { Authorization: `Bearer ${token}` } } : undefined
@@ -56,21 +69,15 @@ export async function loadStatusSnapshot(fetchImpl = globalThis.fetch, token = '
       ? decisionsResult.value
       : []
 
-  const healthError = healthResult.status === 'rejected' ? messageOf(healthResult.reason) : ''
-  let decisionsError = ''
-  if (decisionsResult.status === 'rejected') {
-    const reason = decisionsResult.reason
-    decisionsError = TOKEN_STATUSES.has(reason && reason.status)
-      ? t('shell', 'decisionsAuth')
-      : messageOf(reason)
-  }
-
   return {
     health,
     decisions,
     build: buildLabel(health),
-    healthError,
-    decisionsError,
+    healthError: noticeOf(healthResult.status === 'rejected' ? healthResult.reason : null),
+    decisionsError: noticeOf(
+      decisionsResult.status === 'rejected' ? decisionsResult.reason : null,
+      true,
+    ),
     loaded: true,
   }
 }

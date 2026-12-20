@@ -34,12 +34,15 @@ import {
 
 const root = document.getElementById('app')
 
+// Notice fields hold machine-readable descriptors from loadStatusSnapshot;
+// the status view localises them on every render, so a language switch does
+// not need another fetch to update the wording.
 const statusState = {
   health: {},
   build: '',
   decisions: [],
-  healthError: '',
-  decisionsError: '',
+  healthError: null,
+  decisionsError: null,
   loaded: false,
 }
 // `drafts` keeps unsent requests alive across the shell's full re-render; the

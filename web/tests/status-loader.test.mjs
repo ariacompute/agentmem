@@ -61,9 +61,9 @@ describe('status snapshot', () => {
     const snapshot = await loadStatusSnapshot(fakeFetch, '')
     assert.equal(snapshot.health.status, 'ok')
     assert.equal(snapshot.build, 'v1.0.0@1a2b3c4')
-    assert.equal(snapshot.healthError, '')
+    assert.equal(snapshot.healthError, null)
     assert.deepEqual(snapshot.decisions, [])
-    assert.equal(snapshot.decisionsError, t('shell', 'decisionsAuth'))
+    assert.deepEqual(snapshot.decisionsError, { code: 'auth' })
     assert.equal(seen[0][1], undefined, 'an empty token must not be sent to health')
     assert.equal(seen[1][1], undefined, 'an empty token must not be sent')
   })
@@ -81,9 +81,9 @@ describe('status snapshot', () => {
     const snapshot = await loadStatusSnapshot(fakeFetch, 'probe-token')
     assert.deepEqual(snapshot.health, {})
     assert.equal(snapshot.build, '')
-    assert.equal(snapshot.healthError, t('shell', 'apiError') + t('shell', 'badStatus'))
+    assert.deepEqual(snapshot.healthError, { code: 'badStatus' })
     assert.equal(snapshot.decisions[0].concept_id, 'concepts/example')
-    assert.equal(snapshot.decisionsError, '')
+    assert.equal(snapshot.decisionsError, null)
     assert.equal(seen[0][1].headers.Authorization, 'Bearer probe-token')
     assert.equal(seen[1][1].headers.Authorization, 'Bearer probe-token')
   })
@@ -98,8 +98,20 @@ describe('status snapshot', () => {
     const snapshot = await loadStatusSnapshot(fakeFetch, '')
     assert.equal(snapshot.health.status, 'ok')
     assert.equal(snapshot.build, 'v2.0.0')
-    assert.equal(snapshot.decisionsError, t('shell', 'apiError') + t('shell', 'badStatus'))
-    assert.notEqual(snapshot.decisionsError, t('shell', 'decisionsAuth'))
+    assert.deepEqual(snapshot.decisionsError, { code: 'badStatus' })
+    assert.notDeepEqual(snapshot.decisionsError, { code: 'auth' })
+  })
+
+  it('keeps the raw detail of a transport failure without freezing the copy', async () => {
+    const { loadStatusSnapshot } = await import('../src/views/status-loader.js')
+    const fakeFetch = async (url) => {
+      if (url === '/healthz') return payload({ status: 'ok', version: 'v2.0.0' })
+      throw new Error('socket closed')
+    }
+
+    const snapshot = await loadStatusSnapshot(fakeFetch, '')
+    assert.deepEqual(snapshot.decisionsError, { code: 'api', detail: 'socket closed' })
+    assert.equal(snapshot.healthError, null)
   })
 
   it('hides the footer label for an unstamped build', async () => {
@@ -138,8 +150,8 @@ describe('status snapshot', () => {
     renderStatus(host, {
       health: { status: 'ok' },
       decisions: [],
-      healthError: '',
-      decisionsError: t('shell', 'decisionsAuth'),
+      healthError: null,
+      decisionsError: { code: 'auth' },
       loaded: true,
     })
 
