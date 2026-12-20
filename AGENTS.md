@@ -144,7 +144,7 @@ upward import: `internal/auth` (consumed by `handlers` / `cli`),
   paths, field names, status codes and JSON samples are machine data and are
   never translated.
 - **One adaptive layout serves PC and mobile browsers.** The desktop top bar
-  stays compact; at ≤620px it folds into two rows (brand plus refresh/language/theme
+  stays compact; at ≤650px it folds into two rows (brand plus refresh/language/theme
   above, four full-width tabs below) and `--topbar-h` rises from 62px to 104px so
   the sticky offset and `.main` min-height stay in step. Tabs and icon buttons keep
   a 44px target, extended to coarse-pointer tablets/touch laptops while fine-pointer
@@ -152,7 +152,10 @@ upward import: `internal/auth` (consumed by `handlers` / `cli`),
   notched screens and page height / clamped panels use `dvh` with `vh` fallbacks.
   Narrow card tables drop their internal `max-block-size` and `overflow` so they
   flow with the page rather than nesting a scrollbar — a container cannot style
-  itself via `@container`, so that reset lives in `@media (max-width: 620px)`.
+  itself via `@container`, so the reset lives in `@media (max-width: 650px)` placed
+  after the baseline `.table-wrap` rule (equal specificity, later source order wins).
+  The two-row layout must cover the 621–650px gap; `web/tests/style.test.mjs` pins
+  the breakpoint at ≥650px so that range cannot overflow horizontally again.
   Because `render()` rebuilds the whole tree, controls carry a stable
   `data-focus-key` and focus is restored after each rebuild. `web/tests/style.test.mjs`
   pins the breakpoint, touch targets, table flow and viewport meta;
@@ -180,7 +183,13 @@ upward import: `internal/auth` (consumed by `handlers` / `cli`),
   borderless `.table-scroll`, h1→h2→h3 heading outline) by resolving the CSS
   cascade (all matching rules including nested `@media` / `@container`,
   `!important`, specificity and source order) instead of reading the first
-  matching block, so a later overriding CSS/JS edit cannot silently regress it. That block also runs with the full `bun test` in CI. The
+  matching block, so a later overriding CSS/JS edit cannot silently regress it.
+  Assertions about rendered values must use this cascade resolver, never a text
+  regex over declarations (a regex only proves a string exists in a media block);
+  regexes are reserved for structural facts like "the media block is present".
+  The size floor also expands the `font` shorthand into its `font-size` longhand,
+  so `font: 9px/…` cannot bypass the 11px minimum. That block also runs with the
+  full `bun test` in CI. The
   CLI version is pinned exactly in `web/package.json` (`devDependencies`,
   mirrored in `bun.lock`); never run `impeccable@latest` — CI installs from the
   lockfile and then runs `bun run audit`. The full browser pass — live contrast,

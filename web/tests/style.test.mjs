@@ -156,6 +156,11 @@ describe('light and dark themes', () => {
 // source order, and the final winning value is asserted. Appending an
 // overriding rule at the end of the stylesheet therefore breaks the gate just
 // like editing the original rule does.
+//
+// Assertions about rendered values must go through this resolver. Matching a
+// declaration with a text regex only proves the string exists in a media
+// block; a later same-specificity rule can still override it (v16 N1). Regexes
+// here are reserved for structural facts, e.g. "the media block is present".
 describe('element-level rendering invariants', () => {
   const css = readFileSync(join(SRC, 'style.css'), 'utf8')
   const docs = readFileSync(join(SRC, 'views/docs.js'), 'utf8')
@@ -174,7 +179,19 @@ describe('element-level rendering invariants', () => {
         important = true
         value = value.replace(/!important\s*$/i, '').trim()
       }
-      if (value) out.push({ prop, value, important })
+      if (!value) continue
+      out.push({ prop, value, important })
+      // A `font` shorthand resets font-size, so a later `font: 9px/sans-serif`
+      // overrides an earlier `font-size: 11px` in a real browser. Expand the
+      // size token into a longhand declaration at this exact position so the
+      // cascade resolver sees the override too (v15 N1). Keywords such as
+      // `inherit` carry no numeric size and are left alone.
+      if (prop === 'font') {
+        const size = value
+          .split(/[\s/]+/)
+          .find((token) => /^\d+(?:\.\d+)?(?:px|rem|em|pt|pc|in|cm|mm|q|ex|ch|vw|vh|vmin|vmax)$/i.test(token))
+        if (size) out.push({ prop: 'font-size', value: size, important })
+      }
     }
     return out
   }
@@ -330,11 +347,11 @@ describe('element-level rendering invariants', () => {
     return 0
   }
 
-  function entriesFor(selector) {
+  function entriesFor(selector, source = css) {
     const target = targetDescriptor(selector)
     const entries = []
     let order = 0
-    for (const rule of parseRules(css)) {
+    for (const rule of parseRules(source)) {
       let best = null
       for (const candidate of rule.selectors) {
         if (!targets(candidate, target)) continue
@@ -365,8 +382,8 @@ describe('element-level rendering invariants', () => {
     return best
   }
 
-  function finalStyles(selector) {
-    const entries = entriesFor(selector)
+  function finalStyles(selector, source = css) {
+    const entries = entriesFor(selector, source)
     const winners = new Map()
     for (const entry of entries) {
       const current = winners.get(entry.prop)
@@ -408,6 +425,13 @@ describe('element-level rendering invariants', () => {
 
   it('keeps failure detail at 12px or larger', () => {
     assert.ok(fontSize('.failure-detail') >= 12, 'failure details fell below 12px')
+  })
+
+  it('resolves the font shorthand so it cannot bypass the size floor', () => {
+    const synthetic = '.x { font-size: 11px; }\n.x { font: 9px/1.4 sans-serif; }'
+    const winner = finalStyles('.x', synthetic).winners.get('font-size')
+    assert.ok(winner, 'the font shorthand did not resolve to a font-size longhand')
+    assert.equal(winner.value, '9px', 'a later font shorthand must override the earlier font-size')
   })
 
   it('bounds docs prose width so lines stay readable', () => {
@@ -452,14 +476,29 @@ describe('element-level rendering invariants', () => {
   })
 
   it('reflows the phone top bar into two rows without a nested table scroll', () => {
-    const start = css.indexOf('@media (max-width: 620px)')
+    const start = css.indexOf('@media (max-width: 650px)')
     const end = css.indexOf('@media (pointer: coarse)')
     assert.ok(start >= 0 && end > start, 'phone breakpoint block is missing')
     const phone = css.slice(start, end)
     assert.match(phone, /:root\s*\{[^}]*--topbar-h:\s*104px/, 'phone bar height is not raised')
     assert.match(phone, /\.tabs\s*\{[^}]*grid-template-columns:\s*repeat\(4, minmax\(0, 1fr\)\)/, 'tabs are not a four-column grid')
-    assert.match(phone, /\.table-wrap\s*\{[^}]*max-block-size:\s*none/, 'card tables still clamp their height')
-    assert.match(phone, /\.table-wrap\s*\{[^}]*overflow:\s*visible/, 'card tables still scroll internally')
+
+    // Values, not just declarations: a later same-specificity rule overrides
+    // an earlier one, so resolve the cascade instead of grepping the block.
+    assert.equal(finalStyles(':root').winners.get('--topbar-h')?.value, '104px', 'phone bar height did not win the cascade')
+    assert.equal(
+      finalStyles('.tabs').winners.get('grid-template-columns')?.value.replace(/\s+/g, ''),
+      'repeat(4,minmax(0,1fr))',
+      'four-column tabs did not win the cascade',
+    )
+    assert.equal(finalStyles('.table-wrap').winners.get('max-block-size')?.value, 'none', 'card tables still clamp their height')
+    assert.equal(finalStyles('.table-wrap').winners.get('overflow')?.value, 'visible', 'card tables still scroll internally')
+
+    // The two-row layout must cover the 621–650px gap that used to overflow.
+    const heightAt = css.indexOf('--topbar-h: 104px')
+    const markers = [...css.slice(0, heightAt).matchAll(/@media \(max-width: (\d+)px\)/g)]
+    const breakpoint = Number(markers[markers.length - 1]?.[1])
+    assert.ok(breakpoint >= 650, `phone breakpoint regressed to ${breakpoint}px; 621–640px would overflow again`)
   })
 
   it('lets the viewport reach the notch safe area', () => {

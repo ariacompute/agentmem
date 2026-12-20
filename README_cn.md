@@ -535,13 +535,13 @@ go run ./cmd/agentmem eval --dataset testdata/eval.jsonl --k 5
 - **备份视图**：`?view=backup` 展示调度状态与最近一次结果、带下载动作的归档表、立即备份、上传既有归档，以及带显式确认的恢复表单（模式、冲突策略、dry-run）并渲染报告计数与前 100 条动作。下载走 `fetch → Blob`，令牌不进 URL。
 - **凭据只留在当前标签页**：Bearer 令牌仅存于 `sessionStorage`，只作为 `Authorization` 头发送，绝不进入 URL、草稿或日志；关闭标签页即失效。
 - 13 种语言，与 agenthub 一致：`en`、`zh`、`zh-TW`、`es`、`fr`、`de`、`it`、`ru`、`ja`、`ko`、`pt`、`ar`、`hi`。优先级为 `?lang=` > 本地存储 > 浏览器语言 > 英文；缺失键回退英文，阿拉伯语自动切换 RTL。状态页「最近决策需要 Bearer 令牌」等提示均走 `t()` 本地化键，非中文语言不会回退到中文原文。
-- **PC 与移动端同一套自适应布局**：窄屏（≤620px）顶栏折为两行——品牌与刷新/语言/主题按钮在上，四个视图 tab 在下并均分整行；tab 与图标按钮保持 44px 触控命中区，粗指针设备（平板/触屏笔记本）同样放大命中区而 PC 细指针维持紧凑尺寸。`viewport-fit=cover` 配合安全区内边距适配刘海屏；页面高度与表格限高使用 `dvh` 回退，窄屏表格按卡片堆叠后随页面自然滚动，不再出现嵌套滚动条。整页重渲染会按 `data-focus-key` 把键盘焦点还给同一控件。
+- **PC 与移动端同一套自适应布局**：窄屏（≤650px）顶栏折为两行——品牌与刷新/语言/主题按钮在上，四个视图 tab 在下并均分整行；tab 与图标按钮保持 44px 触控命中区，粗指针设备（平板/触屏笔记本）同样放大命中区而 PC 细指针维持紧凑尺寸。`viewport-fit=cover` 配合安全区内边距适配刘海屏；页面高度与表格限高使用 `dvh` 回退，窄屏表格按卡片堆叠后随页面自然滚动，不再出现嵌套滚动条（该重置置于基线 `.table-wrap` 规则之后，由源序胜出）。两行断点覆盖此前 621–650px 的横向溢出空档。整页重渲染会按 `data-focus-key` 把键盘焦点还给同一控件。
 - light / dark 双主题共用一套纯黑白灰灰阶。主题在首屏绘制前解析，未选择时跟随系统，仅显式切换才写入 `agentmem.theme`。
 - `?view=docs` 可直接打开 API 文档视图，`?view=graph` 直接打开图谱视图，`?view=backup` 直接打开备份视图。
 - 方法、路径、字段名与 JSON 样例在所有语言下逐字呈现，仅说明文字翻译；端点数据与 `internal/handlers/http.go` 保持一致。
 - 控制台页面与 `GET /healthz` 一样公开，但页面内发起的 API 调用仍需令牌。其 CSP 响应头由服务端在启动时基于内嵌页面现算（`script-src 'self'` 加内联主题脚本的 SHA-256），因此摘要不会漂移；JSON 响应仍保持 `default-src 'none'`。`web/index.html` 里的 meta 保留为纯静态托管时的兜底，`web/tests/security.test.mjs` 继续校验它。
-- 控制台源码只经 DOM 节点渲染：`web/tests/security.test.mjs` 先剥离注释、字符串/模板文本与正则字面量，再扫描 `web/src/**` 中的 `innerHTML` / `outerHTML` / `insertAdjacentHTML` / `document.write` / `writeln` sink（含计算属性键与裸调用）并逐条报告行号；注释或字符串中提及不会误报。
-- Web 渲染质量使用 [impeccable][impeccable-link] 检查，单色不变式保持不变；`.notice` 的侧边强调边框作为已知「AI 痕迹」被刻意避免。v13 的元素级清理（功能文字 ≥11px、失败详情 ≥12px、docs 正文 `66ch`、无边框滚动容器、h1→h2→h3 大纲）以 CSS/DOM 断言固定在 `web/tests/style.test.mjs`，该断言解析完整级联（含嵌套 `@media` / `@container` 的全部匹配规则，按 `!important`、特指度与源序排序），后置覆盖规则无法绕过。
+- 控制台源码只经 DOM 节点渲染：`web/tests/security.test.mjs` 先剥离注释、字符串/模板文本与正则字面量，再扫描 `web/src/**` 中的 `innerHTML` / `outerHTML` / `insertAdjacentHTML` / `document.write` / `writeln` sink（含引号与模板字面量两种形式的计算属性键，如 `` node['innerHTML'] `` / `` node[`innerHTML`] ``，以及裸调用）并逐条报告行号；注释、字符串或纯模板文本中提及不会误报。
+- Web 渲染质量使用 [impeccable][impeccable-link] 检查，单色不变式保持不变；`.notice` 的侧边强调边框作为已知「AI 痕迹」被刻意避免。v13 的元素级清理（功能文字 ≥11px、失败详情 ≥12px、docs 正文 `66ch`、无边框滚动容器、h1→h2→h3 大纲）以 CSS/DOM 断言固定在 `web/tests/style.test.mjs`，该断言解析完整级联（含嵌套 `@media` / `@container` 的全部匹配规则，按 `!important`、特指度与源序排序），后置覆盖规则无法绕过；字号下限把 `font` 简写展开为 `font-size` 长属性，后置 `font: 9px/…` 无法绕过；渲染值断言一律走级联解析而非文本正则（正则仅用于「媒体块存在」这类结构事实），窄屏断点钉在 ≥650px。
 
 ```bash
 # 源码级检查（无需浏览器）

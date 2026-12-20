@@ -305,6 +305,19 @@ function maskNonCode(source) {
       continue
     }
     if (c === '`') {
+      // Same computed-key exception as the quoted branch above: node[`innerHTML`]
+      // is real code, while a plain template literal is still just text (v15 N2).
+      const literal = source.slice(i).match(/^`([\w-]+)`(\s*\])/)
+      if (
+        prev === '[' &&
+        bracketAfterExpression &&
+        literal &&
+        SINK_PROPERTY_NAMES.has(literal[1])
+      ) {
+        i += literal[0].length - literal[2].length
+        resetWord(')')
+        continue
+      }
       blank(i)
       i += 1
       stack.push({ mode: 'template' })
@@ -346,7 +359,7 @@ function maskNonCode(source) {
 }
 
 const SINK_USE =
-  /\.\s*(?:innerHTML|outerHTML)\b|(?<=[\w$)\]'"`])\s*\[\s*['"](?:innerHTML|outerHTML)['"]\s*\]|\bdocument\s*\.\s*write(?:ln)?\s*\(|\bdocument\s*\[\s*['"](?:write|writeln)['"]\s*\]\s*\(|\binsertAdjacentHTML\s*\(|(?<=[\w$)\]'"`])\s*\[\s*['"]insertAdjacentHTML['"]\s*\]\s*\(/g
+  /\.\s*(?:innerHTML|outerHTML)\b|(?<=[\w$)\]'"`])\s*\[\s*['"`](?:innerHTML|outerHTML)['"`]\s*\]|\bdocument\s*\.\s*write(?:ln)?\s*\(|\bdocument\s*\[\s*['"`](?:write|writeln)['"`]\s*\]\s*\(|\binsertAdjacentHTML\s*\(|(?<=[\w$)\]'"`])\s*\[\s*['"`]insertAdjacentHTML['"`]\s*\]\s*\(/g
 
 /** Every markup-parsing sink *use* in executable code, with a 1-based line. */
 function domSinkUses(source) {
@@ -377,6 +390,7 @@ describe('DOM sink scanner', () => {
       'const b = "node.outerHTML = value"',
       'const c = `document.write is banned`',
       'const d = `plain ${safe} text`',
+      'const e = `innerHTML`',
     ].join('\n')
     assert.deepEqual(domSinkUses(src), [])
   })
@@ -402,6 +416,9 @@ describe('DOM sink scanner', () => {
       'node["outerHTML"] = v',
       "document['write']('x')",
       "el['insertAdjacentHTML']('beforeend', v)",
+      'node[`innerHTML`] = v',
+      'document[`write`](`x`)',
+      'el[`insertAdjacentHTML`](`beforeend`, v)',
       'insertAdjacentHTML("beforeend", v)',
       "const re = /['\"]/; node.innerHTML = v",
       'const re2 = /[/]/g; document.write("x")',
@@ -414,9 +431,12 @@ describe('DOM sink scanner', () => {
         [3, '["outerHTML"]'],
         [4, "document['write']("],
         [5, "['insertAdjacentHTML']("],
-        [6, 'insertAdjacentHTML('],
-        [7, '.innerHTML'],
-        [8, 'document.write('],
+        [6, '[`innerHTML`]'],
+        [7, 'document[`write`]('],
+        [8, '[`insertAdjacentHTML`]('],
+        [9, 'insertAdjacentHTML('],
+        [10, '.innerHTML'],
+        [11, 'document.write('],
       ],
     )
   })
@@ -427,6 +447,7 @@ describe('DOM sink scanner', () => {
       "const keys = ['innerHTML', \"outerHTML\"]",
       "const label = \"node['innerHTML'] = v\"",
       "const obj = { ['outerHTML']: 1 }",
+      'const ticks = [`innerHTML`, `outerHTML`]',
       'export default keys',
     ].join('\n')
     assert.deepEqual(domSinkUses(src), [])

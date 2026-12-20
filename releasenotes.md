@@ -92,7 +92,7 @@ and a rule-first smart router.
   on), while the 28 API routes, the permission matrix, rate limiting and
   `GET /healthz` stay identical — an API-only deployment needs no rebuild.
 - **Console for PC and mobile**: one adaptive layout serves desktop and phone
-  browsers. At narrow widths (≤620px) the top bar folds into two rows — brand
+  browsers. At narrow widths (≤650px) the top bar folds into two rows — brand
   and refresh/language/theme above, the four view tabs below sharing the full
   row — while tabs and icon buttons keep a 44px touch target. Coarse-pointer
   devices (tablets, touch laptops) get the same enlarged targets; fine-pointer
@@ -100,11 +100,13 @@ and a rule-first smart router.
   notched screens, page height and clamped panels use `dvh` fallbacks, narrow
   card tables drop their internal height cap and scroll to avoid a nested
   scrollbar, and full re-renders return keyboard focus to the same
-  `data-focus-key` control. The status-page "recent decisions need a bearer
-  token" notice goes through the `decisionsAuth` localisation key: all 13
-  languages have a real translation and a non-Chinese locale never falls back
-  to the Chinese source. `style.test.mjs` and `copy-fallback.test.mjs` pin both
-  invariants as CI gates.
+  `data-focus-key` control. The two-row breakpoint covers 621–650px so that
+  range cannot overflow horizontally, and the table reset is placed after the
+  baseline `.table-wrap` rule so it wins the cascade. The status-page "recent
+  decisions need a bearer token" notice goes through the `decisionsAuth`
+  localisation key: all 13 languages have a real translation and a non-Chinese
+  locale never falls back to the Chinese source. `style.test.mjs` and
+  `copy-fallback.test.mjs` pin these invariants as CI gates.
 - **Backup and restore**: one `.tar.gz` per run (`manifest.json` first, then
   `metadata.json` and `bundle.tar`) captures the OKF+Git bundle including `.git`
   history plus `concepts_meta`, `acl`, `engine_fingerprints` and
@@ -167,7 +169,13 @@ and a rule-first smart router.
   from its card to remove visual depth, and docs section headings were promoted
   h3→h2 with subsections h4→h3 to restore a continuous h1→h2→h3 outline. Primary
   findings are now zero; one non-blocking `straggler` advisory remains, and the
-  embedded `dist` was rebuilt from source.
+  embedded `dist` was rebuilt from source. The element-level gate resolves the
+  full CSS cascade (nested `@media` / `@container`, `!important`, specificity
+  and source order) for values rather than matching declarations as text,
+  expands the `font` shorthand into a `font-size` longhand so a later
+  `font: 9px/…` cannot bypass the 11px floor, and the DOM-sink scanner now
+  recognises template-literal computed keys such as `` node[`innerHTML`] ``
+  while still ignoring plain template text and array literals.
 - **`.env` configuration**: a single gitignored `.env` file (template:
   `.env.example`) with a closed `AGENTMEM_*` key whitelist, process-env
   overrides and zero-dependency parsing. Docker Compose consumes the same file

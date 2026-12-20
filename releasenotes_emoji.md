@@ -78,7 +78,7 @@
 - 🌐 **Web 控制台（编入二进制）**：状态页、交互式 API 文档、图谱视图与备份视图；
   页脚显示 `tag@commit` 构建标记，图谱/备份加载失败给出所需 scope 与按序的修复步骤；
   `AGENTMEM_CONSOLE_ENABLED=false` 可在不重编译的前提下切成纯 API 部署。
-- 📱 **控制台 PC / 移动端双场景**：一套自适应布局同时服务桌面与手机——窄屏（≤620px）顶栏折为两行（品牌+操作在上，四个 tab 在下均分整行），tab 与图标按钮保持 44px 触控命中区，粗指针设备宽屏同样放大；`viewport-fit=cover` + 安全区适配刘海屏，`dvh` 回退，窄屏卡片表格取消内部限高与滚动消除双层滚动条，重渲染按 `data-focus-key` 归还键盘焦点；状态页「最近决策需要 Bearer 令牌」走 `decisionsAuth` 本地化键，13 语均有真实译文，非中文语言不回退中文原文；`style.test.mjs` / `copy-fallback.test.mjs` 固定为 CI 门禁。
+- 📱 **控制台 PC / 移动端双场景**：一套自适应布局同时服务桌面与手机——窄屏（≤650px）顶栏折为两行（品牌+操作在上，四个 tab 在下均分整行），tab 与图标按钮保持 44px 触控命中区，粗指针设备宽屏同样放大；`viewport-fit=cover` + 安全区适配刘海屏，`dvh` 回退，窄屏卡片表格取消内部限高与滚动消除双层滚动条（重置置于基线 `.table-wrap` 之后由源序胜出），两行断点覆盖 621–650px 消除该区间横向溢出，重渲染按 `data-focus-key` 归还键盘焦点；状态页「最近决策需要 Bearer 令牌」走 `decisionsAuth` 本地化键，13 语均有真实译文，非中文语言不回退中文原文；`style.test.mjs` / `copy-fallback.test.mjs` 固定为 CI 门禁。
 - 💾 **数据备份与恢复**：单文件 `.tar.gz`、逐成员校验、防穿越解包、`exact` / `merge`
   两种恢复、`serve` 定时备份与保留策略；发布用硬链接、同名 `409`，
   manifest 按路径/大小/mtime 缓存，读不出时标 `manifest_unreadable`。
@@ -89,7 +89,7 @@
   另用 `impeccable detect --cdp` 对四个视图补跑渲染态检查，修复源码级漏报的
   50 个元素级 finding：功能文字提到 11/12px、文档正文限宽 `66ch`、
   表格容器去边框消除卡片嵌套、docs 标题层级改为连续的 h1→h2→h3；
-  primary finding 归零，仅余 1 条非阻塞建议，内嵌 `dist` 已重建。
+  primary finding 归零，仅余 1 条非阻塞建议，内嵌 `dist` 已重建。元素级断言按完整级联（`@media` / `@container`、`!important`、特指度与源序）解析取值、不用文本正则；字号门禁把 `font` 简写展开为 `font-size`，后置 `font: 9px/…` 无法绕过 11px 下限；DOM sink 扫描识别模板字面量计算键 `` node[`innerHTML`] ``，纯模板文本与数组字面量不误报。
 - ⚙️ **`.env` 配置**：唯一 gitignored 配置文件，闭白名单 + 进程环境覆盖；
   Compose 同时用它做插值与 `env_file`。
 - 🔐 **安全加固（不兼容变更）**：Bearer 令牌只存 SHA-256 摘要，七权限覆盖 28 条路由；

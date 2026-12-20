@@ -1085,7 +1085,7 @@ h1 {
 /* Phones: the bar becomes two rows — brand and actions on the first, the four
  * section tabs on the second. A fixed --topbar-h keeps the sticky offset and
  * .main's min-height in step with the taller bar. */
-@media (max-width: 620px) {
+@media (max-width: 650px) {
   :root {
     --topbar-h: 104px;
   }
@@ -1139,13 +1139,6 @@ h1 {
 
   .icon-btn span.label {
     display: none;
-  }
-
-  /* Cards stack via the container query below; let them flow with the page
-   * instead of trapping the reader in a second, nested scroll region. */
-  .table-wrap {
-    max-block-size: none;
-    overflow: visible;
   }
 
   .try-cred {
@@ -1325,6 +1318,16 @@ button.chip {
   max-block-size: min(460px, 70dvh);
   overflow: auto;
   container-type: inline-size;
+}
+
+/* Cards stack via the container query below; on phones let them flow with the
+ * page instead of trapping the reader in a second, nested scroll region. This
+ * reset must come after the baseline .table-wrap rule to win the cascade. */
+@media (max-width: 650px) {
+  .table-wrap {
+    max-block-size: none;
+    overflow: visible;
+  }
 }
 
 .table-wrap:focus-visible {
