@@ -834,26 +834,27 @@ scope，见 [mcp.md](./mcp.md)。
 ```json
 {
   "status": {
-    "scheduled": false,
+    "scheduled": true,
     "interval_ms": 21600000,
     "keep": 7,
     "running": false,
-    "last": null,
+    "last": { "at": "2026-12-02T10:15:00Z", "status": "ok", "bytes": 1234567 },
     "max_upload_bytes": 4294967296
   },
   "archives": [
     {
       "name": "agentmem-backup-20261202T101500123Z.tar.gz",
       "created_at": "2026-12-02T10:15:00.123Z",
-      "size_bytes": 20480,
+      "size_bytes": 1234567,
       "git_head": "0abcdef",
-      "counts": {
-        "concepts": 12,
-        "acl": 12,
-        "fingerprints": 12,
-        "cursors": 0,
-        "bodies": 12
-      }
+      "counts": { "concepts": 12, "acl": 12, "fingerprints": 2, "cursors": 1, "bodies": 12 }
+    },
+    {
+      "name": "agentmem-backup-20261201T090000000Z.tar.gz",
+      "created_at": "2026-12-01T09:00:00.000Z",
+      "size_bytes": 4096,
+      "counts": { "concepts": 0, "acl": 0, "fingerprints": 0, "cursors": 0, "bodies": 0 },
+      "manifest_unreadable": true
     }
   ]
 }
@@ -869,7 +870,24 @@ scope，见 [mcp.md](./mcp.md)。
 
 ### 10.2 `POST /v1/backup`
 
-需要 `migrate:run`。立即生成一个归档，body 被忽略；成功 `201` + 与 `archives` 元素同形的 `Record`。
+需要 `migrate:run`。立即生成一个归档，body 被忽略：
+
+```json
+{}
+```
+
+成功 `201` + 与 `archives` 元素同形的 `Record`：
+
+```json
+{
+  "name": "agentmem-backup-20261202T101500123Z.tar.gz",
+  "created_at": "2026-12-02T10:15:00.123Z",
+  "size_bytes": 1234567,
+  "git_head": "0abcdef",
+  "counts": { "concepts": 12, "acl": 12, "fingerprints": 2, "cursors": 1, "bodies": 12 }
+}
+```
+
 单飞槽被占用、同名归档已存在（创建与上传都会以硬链接排他发布，绝不覆盖）或目标毫秒
 已被另一进程占用为 `409 backup is busy or the archive already exists`；
 元数据存储不支持备份（未实现 `meta.BackupStore`）为 `400 backup request rejected`；
@@ -901,6 +919,18 @@ Content-Disposition: attachment; filename="<name>"
 | `413 archive exceeds the upload or extraction limit` | 超过 4 GiB 上传上限或 16 GiB 解压上限 |
 | `415 Content-Type must be application/gzip` | 媒体类型不符 |
 
+成功 `201` 的 `Record` 样例：
+
+```json
+{
+  "name": "agentmem-backup-20261202T101500123Z.tar.gz",
+  "created_at": "2026-12-02T10:15:00.123Z",
+  "size_bytes": 1234567,
+  "git_head": "0abcdef",
+  "counts": { "concepts": 12, "acl": 12, "fingerprints": 2, "cursors": 1, "bodies": 12 }
+}
+```
+
 ### 10.5 `POST /v1/backup/restore`
 
 需要 `migrate:run`。请求体：
@@ -918,7 +948,8 @@ Content-Disposition: attachment; filename="<name>"
   "name": "agentmem-backup-20261202T101500123Z.tar.gz",
   "mode": "merge",
   "conflict": "archive",
-  "dry_run": true
+  "dry_run": true,
+  "force": false
 }
 ```
 
@@ -931,14 +962,14 @@ Content-Disposition: attachment; filename="<name>"
   "source": {
     "created_at": "2026-12-02T10:15:00.123Z",
     "git_head": "0abcdef",
-    "counts": { "concepts": 12, "acl": 12, "fingerprints": 12, "cursors": 0, "bodies": 12 }
+    "counts": { "concepts": 12, "acl": 12, "fingerprints": 2, "cursors": 1, "bodies": 12 }
   },
   "applied": 12,
   "skipped": 0,
-  "conflicts": 0,
+  "conflicts": 1,
   "mismatched": 0,
-  "metadata": { "concepts": 12, "acl": 12, "fingerprints": 12, "cursors": 0 },
-  "actions": [{ "concept_id": "metrics/example", "action": "applied" }],
+  "metadata": { "concepts": 0, "acl": 12, "fingerprints": 2, "cursors": 1 },
+  "actions": [{ "concept_id": "concepts/example", "action": "apply" }],
   "reindex_required": true
 }
 ```
